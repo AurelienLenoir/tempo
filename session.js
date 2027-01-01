@@ -19,7 +19,7 @@ const Session = (() => {
         Number.isInteger(d.week) &&
         d.week >= 0 &&
         d.week < 52 &&
-        [0, 1].includes(d.a) &&
+        [0, 1, 2].includes(d.a) &&
         [1, 2, 3].includes(d.rounds) &&
         Array.isArray(d.moves) &&
         d.moves.length &&
