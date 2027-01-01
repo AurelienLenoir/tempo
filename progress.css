@@ -393,3 +393,14 @@
     scroll-behavior: auto !important;
   }
 }
+@media (max-width: 550px) {
+  .pg-nav {
+    flex-wrap: wrap;
+  }
+  .pg-nav button {
+    flex: 1 0 25%;
+  }
+  .pg-nav button:first-child {
+    flex-basis: 40%;
+  }
+}

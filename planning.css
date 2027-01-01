@@ -290,3 +290,21 @@
 .quick {
   flex-wrap: nowrap;
 }
+@media (max-width: 550px) {
+  .pl-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pl-dialog .pl-tabs button {
+    font-size: 14px;
+  }
+  .pl-dialog .pl-day {
+    padding: 3px;
+  }
+  .pl-dialog input,
+  .pl-dialog select {
+    max-width: 100%;
+  }
+  .pl-header h2 {
+    font-size: 20px;
+  }
+}

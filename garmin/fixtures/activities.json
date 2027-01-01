@@ -1,0 +1,7 @@
+[
+  {"activityId":10001,"activityName":"Exemple synthétique, jamais exporté","startTimeLocal":"2027-01-05 08:15:00","activityType":{"typeKey":"running"},"duration":1800,"distance":5100,"startLatitude":48.0,"startLongitude":2.0,"averageHR":130,"ownerDisplayName":"Compte fictif"},
+  {"activityId":10002,"startTimeLocal":"2027-01-07 17:00:00","activityType":{"typeKey":"road_biking"},"duration":3600,"distance":25500},
+  {"activityId":10003,"startTimeLocal":"2027-01-09 09:00:00","activityType":{"typeKey":"strength_training"},"duration":900,"distance":0},
+  {"activityId":10001,"startTimeLocal":"2027-01-05 08:15:00","activityType":{"typeKey":"running"},"duration":1800,"distance":5100},
+  {"activityId":10004,"startTimeLocal":"2026-12-30 09:00:00","activityType":{"typeKey":"walking"},"duration":1200,"distance":1700}
+]
