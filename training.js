@@ -679,14 +679,12 @@ const Training = (() => {
   }
   /** @param {TrainingMove[]} moves */
   function copyMoves(moves) {
-    return moves
-      .slice(0, 40)
-      .map((m) => ({
-        name: String(m.name).slice(0, 100),
-        tip: String(m.tip).slice(0, 1500),
-        seconds: Math.max(0, Math.min(600, Number(m.seconds) || 0)),
-        dose: String(m.dose).slice(0, 120),
-      }));
+    return moves.slice(0, 40).map((m) => ({
+      name: String(m.name).slice(0, 100),
+      tip: String(m.tip).slice(0, 1500),
+      seconds: Math.max(0, Math.min(600, Number(m.seconds) || 0)),
+      dose: String(m.dose).slice(0, 120),
+    }));
   }
   /** @param {TrainingMove[]} moves @param {number} rounds @param {(plan:{moves:TrainingMove[],rounds:number})=>void} onReady */
   function prepare(moves, rounds, onReady) {

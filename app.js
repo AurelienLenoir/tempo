@@ -308,8 +308,9 @@ function report() {
   const entries = Object.keys(log).filter(
     (k) => +log[k].slice(5, 7) === month + 1,
   );
-  const scheduled = Array.from({ length: 104 }, (_, i) =>
-    date(Math.floor(i / 2) * 7 + (i % 2 ? 4 : 1)),
+  const scheduled = Array.from(
+    { length: 104 },
+    (_, i) => new Date(scheduledDay(Math.floor(i / 2), i % 2) + "T12:00"),
   ).filter((d) => d.getMonth() === month).length;
   const counts = feelings.map(
     (_, r) => entries.filter((k) => historyPlans[k]?.rating === r).length,
@@ -349,11 +350,27 @@ function report() {
       }
     };
 }
-function settings(d = profile || defaults) {
+function scheduledDay(i, a) {
+  return Planning.date(i + "-" + a, iso(date(i * 7 + (a ? 4 : 1))));
+}
+function sportAdvice(a) {
+  const today = iso(new Date()),
+    planned = scheduledDay(w, a);
+  const current = Planning.advice(today);
+  return current.easy ? current : Planning.advice(planned);
+}
+function showPlan() {
+  Planning.open({ log: { ...log }, onChange: render });
+}
+function settings(
+  d = profile || defaults,
+  a = log[id(0)] && !log[id(1)] ? 1 : 0,
+) {
   return {
     shift: feedback().value,
     level: d.level,
     easy:
+      sportAdvice(a).easy ||
       d.fatigue ||
       +d.run >= 40 ||
       +d.bike >= 4 ||
@@ -436,7 +453,7 @@ function plan(i = w, c = settings()) {
   };
 }
 function config(a) {
-  return historyPlans[id(a)] || settings();
+  return historyPlans[id(a)] || settings(profile || defaults, a);
 }
 function useWheel(c) {
   const { light, shift } = plan(w, c);
@@ -675,7 +692,10 @@ function render() {
  <div class="week">${Array.from({ length: 7 }, (_, i) => {
    let d = date(w * 7 + i),
      done = Object.values(log).includes(iso(d)),
-     label = i === 1 ? "A" : i === 4 ? "B" : "";
+     label = [0, 1]
+       .filter((j) => scheduledDay(w, j) === iso(d))
+       .map((j) => (j ? "B" : "A"))
+       .join("+");
    return (
      '<div class="day ' +
      (done ? "done" : label ? "planned" : "") +
@@ -689,17 +709,17 @@ function render() {
      "</i></div>"
    );
  }).join("")}</div>
- <button onclick="Training.openLibrary()">Bibliothèque · 40 exercices</button><div class="row"><h2>${phases[p]}</h2><small>Bloc 0${p + 1}</small></div>
- ${[0, 1].map((j) => `<article><div><small>${j ? "Vendredi · B" : "Mardi · A"}</small><h3>${title(j)}</h3><p>${log[id(j)] ? "✓ Réalisée le " + fmt(new Date(log[id(j)] + "T12:00")) : moves(j).length + " exercices · " + equipment(j, config(j))}</p></div><button onclick="preview(${j})">Détails</button></article>`).join("")}
+ <div class="actions quick"><button onclick="showPlan()">Calendrier sportif</button><button onclick="Training.openLibrary()">Bibliothèque · 40 exercices</button></div>${sportAdvice(a).easy && !finished ? '<section class="coach">' + escapeMove(sportAdvice(a).reason) + "</section>" : ""}<div class="row"><h2>${phases[p]}</h2><small>Bloc 0${p + 1}</small></div>
+ ${[0, 1].map((j) => `<article><div><small>${fmt(new Date(scheduledDay(w, j) + "T12:00"))} · ${j ? "B" : "A"}</small><h3>${title(j)}</h3><p>${log[id(j)] ? "✓ Réalisée le " + fmt(new Date(log[id(j)] + "T12:00")) : moves(j).length + " exercices · " + equipment(j, config(j))}</p></div><button onclick="preview(${j})">Détails</button></article>`).join("")}
  <p>Jours indicatifs. Garde au moins un jour complet entre A et B. Privilégie les jours de sortie facile.</p><button onclick="go(0,weekOf(new Date()))">Cette semaine</button>`;
   if (tab === 1)
-    main.innerHTML = `<div class="row"><h2>Ton année 2027</h2></div><p>Du 4 janvier au 31 décembre, deux séances par semaine. Les 1ᵉʳ, 2 et 3 janvier, découvre les mouvements à ton rythme. La dernière séance tombe le vendredi 31 décembre.</p>
+    main.innerHTML = `<div class="row"><h2>Ton année 2027</h2></div><button class="primary" onclick="showPlan()">Ouvrir le calendrier sportif</button><p>Du 4 janvier au 31 décembre, deux séances par semaine. Les 1ᵉʳ, 2 et 3 janvier, découvre les mouvements à ton rythme. La dernière séance tombe le vendredi 31 décembre.</p>
  ${phases.map((name, i) => `<article class="${i === p ? "active" : ""}"><div><small>Sem. ${13 * i + 1} – ${13 * i + 13}</small><h3>${name}</h3><p>${["Apprends à respirer sous tension.", "Progresse jusqu’à trois tours si tu gardes une bonne technique.", "Ralentis les mouvements alternés. Marque une pause de 2 s.", "Garde le contrôle sur des séries plus longues."][i]}</p></div><button onclick="go(0,${i * 13})">Bloc ${i + 1}</button></article>`).join("")}
  <section><h3>Choisir une semaine</h3><br><select onchange="go(0,+this.value)">${Array.from({ length: 52 }, (_, i) => `<option value="${i}" ${w === i ? "selected" : ""}>S${i + 1} · ${fmt(date(i * 7))} ${plan(i).light ? "· Allégée" : ""}</option>`).join("")}</select><p>Dans chaque bloc, les semaines 4, 8, 12 et 13 sont allégées pour récupérer et faire le bilan. Si deux répétitions de plus semblent impossibles, reprends la dose précédente. En semaine de compétition, retire un tour ou repose-toi. Ne double pas une séance manquée.</p></section>
  <section><h3>Pour des abdos plus visibles</h3><p>Ces exercices renforcent le tronc. Ils ne permettent pas de choisir où tu perds du gras. Conserve tes sorties, complète si possible par du renforcement du corps entier et veille à la récupération. Privilégie des repas équilibrés et suffisamment d’énergie pour tes sorties longues.</p><p>Chaque mois, compare ta technique, ton aisance et, si tu le souhaites, ton tour de taille dans les mêmes conditions.</p><a href="https://pubmed.ncbi.nlm.nih.gov/21804427/">Étude sur les exercices abdominaux</a></section>`;
   if (tab === 2)
     main.innerHTML = `<div class="row"><h2>Mon suivi</h2><button class="primary" onclick="go(4)">Bilan mensuel</button></div><section><h2>Ta progression</h2><p>Courbes, mesures, objectifs, tests et photos</p><button class="primary" onclick="Progress.open({log,measures,stats:Training.stats()})">Ouvrir le tableau de bord</button></section><section><h2>${n} / 104 séances</h2><progress max="104" value="${n}"></progress><p>${n ? "Historique par date de réalisation" : "Valide ta première séance pour la retrouver ici."}</p></section>
- <section><h3>Mes données</h3><p>L’export contient tes mesures mensuelles, tes ressentis, les dates et les réglages des séances réalisées. Le profil, les objectifs, les tests et les repères par exercice sont inclus. Sauvegarde les photos séparément depuis le journal. Un profil déjà présent est conservé à l’import. Les visiteurs ont leur propre historique. Sur un appareil partagé, toute personne utilisant le même navigateur peut voir tes données. Le JSON est un fichier lisible sans mot de passe. Ne le dépose pas sur GitHub. Exporte régulièrement une copie privée, notamment avant de changer de téléphone ou de vider les données du site. L’import ajoute les séances manquantes et garde les dates déjà présentes.</p><div class="actions"><button class="primary" onclick="downloadLog()">Exporter JSON</button><label class="btn">Importer JSON<input hidden type="file" accept=".json,application/json" onchange="restore(this)"></label></div><small id="offline"></small></section>
+ <section><h3>Mes données</h3><p>L’export contient tes mesures mensuelles, tes ressentis, les dates et les réglages des séances réalisées. Le profil, le calendrier, les objectifs, les tests et les repères par exercice sont inclus. Sauvegarde les photos séparément depuis le journal. Un profil déjà présent est conservé à l’import. Les visiteurs ont leur propre historique. Sur un appareil partagé, toute personne utilisant le même navigateur peut voir tes données. Le JSON est un fichier lisible sans mot de passe. Ne le dépose pas sur GitHub. Exporte régulièrement une copie privée, notamment avant de changer de téléphone ou de vider les données du site. L’import ajoute les séances manquantes et garde les dates déjà présentes.</p><div class="actions"><button class="primary" onclick="downloadLog()">Exporter JSON</button><label class="btn">Importer JSON<input hidden type="file" accept=".json,application/json" onchange="restore(this)"></label></div><small id="offline"></small></section>
  ${Object.entries(log)
    .sort((a, b) => b[1].localeCompare(a[1]))
    .map(([k, v]) => {
@@ -762,12 +782,12 @@ function preview(a) {
 }
 function adapt(a) {
   modal.close();
-  Training.prepare(moves(a), plan().rounds, (chosen) =>
+  Training.prepare(moves(a), plan(w, config(a)).rounds, (chosen) =>
     Session.start(a, chosen.moves, chosen.rounds),
   );
 }
 function start(a) {
-  Session.start(a, moves(a), plan().rounds);
+  Session.start(a, moves(a), plan(w, config(a)).rounds);
 }
 function finish(a, completed = null) {
   const today = iso(new Date());
@@ -825,6 +845,7 @@ function downloadLog() {
           plans: historyPlans,
           training: Training.exportData(),
           progress: Progress.exportData(),
+          planning: Planning.exportData(),
           measures,
           profile,
         }),
@@ -848,6 +869,7 @@ async function restore(input) {
       next[m] = { ...next[m], ...row };
     if (file.training) Training.importData(file.training);
     if (file.progress) Progress.importData(file.progress);
+    if (file.planning) Planning.importData(file.planning);
     localStorage.setItem(key + ".months", JSON.stringify(next));
     measures = next;
     if (restoredProfile && !profile) {
