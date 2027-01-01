@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="fr">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Tempo · Abdos 2027</title
+  ><meta name="theme-color" content="#f6f5ef" /><link
+    rel="manifest"
+    href="app.webmanifest"
+  /><link rel="apple-touch-icon" href="192.png" />
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: auto;
+      background: #f6f5ef;
+      color: #202720;
+      max-width: 970px;
+      padding: 0 5% 60px;
+      font:
+        16px/1.5 system-ui,
+        sans-serif;
+    }
+    header,
+    nav,
+    .row,
+    .week,
+    article {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    header {
+      padding: 24px 0;
+    }
+    strong,
+    h1,
+    h2,
+    h3 {
+      letter-spacing: -0.045em;
+      margin: 0;
+      line-height: 1.13;
+    }
+    strong {
+      font: bold italic 30px Arial;
+      letter-spacing: -2px;
+    }
+    strong:before {
+      content: "/// ";
+      color: #ed5021;
+      letter-spacing: -3px;
+    }
+    small,
+    .tag {
+      font: bold 12px monospace;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    button,
+    .btn,
+    select,
+    input {
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      border: none;
+      background: #e7e8df;
+      color: inherit;
+      padding: 12px 16px;
+      border-radius: 12px;
+    }
+    nav {
+      background: #e8e9e1;
+      border-radius: 16px;
+      gap: 0;
+      padding: 4px;
+    }
+    nav button {
+      background: none;
+      flex: 1;
+      font-size: 14px;
+      padding: 11px 5px;
+    }
+    nav .on,
+    .primary {
+      background: #202720;
+      color: white;
+    }
+    button:hover,
+    .btn:hover {
+      filter: brightness(0.93);
+    }
+    .row {
+      margin: 24px 0 16px;
+    }
+    .row button {
+      padding: 8px 15px;
+      font-size: 20px;
+    }
+    h2 {
+      font-size: 24px;
+    }
+    h1 {
+      font-size: clamp(35px, 5vw, 52px);
+      max-width: 65%;
+      margin: 12px 0;
+    }
+    .hero {
+      background: #ff6836 url(ridge.svg) right bottom/auto 100% no-repeat;
+      border-radius: 24px;
+      padding: 28px;
+      color: #191f17;
+      overflow: hidden;
+    }
+    .hero button {
+      margin-top: 24px;
+    }
+    .week {
+      gap: 4px;
+      margin: 14px 0 24px;
+    }
+    .day {
+      flex: 1;
+      text-align: center;
+      padding: 9px 0;
+      border-radius: 14px;
+      background: white;
+      font-size: 14px;
+    }
+    .day small {
+      display: block;
+      color: #656861;
+      font-size: 10px;
+    }
+    .day b {
+      display: block;
+      font-size: 18px;
+    }
+    .day i {
+      font-style: normal;
+      font-size: 12px;
+    }
+    .planned {
+      background: #ffd9c6;
+    }
+    .today {
+      outline: 2px solid #252b21;
+    }
+    .done {
+      background: #c9e8bc;
+    }
+    article,
+    section {
+      background: white;
+      border-radius: 18px;
+      padding: 18px;
+      margin: 10px 0;
+    }
+    article p,
+    p {
+      margin: 8px 0;
+      color: #50564e;
+    }
+    h3 {
+      font-size: 19px;
+    }
+    article button {
+      font-size: 14px;
+    }
+    details {
+      padding: 14px 0;
+      border-bottom: 1px solid #eee;
+    }
+    summary {
+      cursor: pointer;
+      font-weight: 650;
+    }
+    summary span {
+      float: right;
+      color: #9e3814;
+    }
+    .big {
+      font-size: 52px;
+      font-weight: bold;
+      font-variant-numeric: tabular-nums;
+    }
+    dialog {
+      border: none;
+      padding: 26px;
+      border-radius: 22px;
+      color: inherit;
+      width: min(92%, 460px);
+    }
+    dialog::backdrop {
+      background: #152017aa;
+    }
+    progress {
+      width: 100%;
+      accent-color: #db481b;
+    }
+    .active {
+      border: 2px solid #ed5021;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 14px 0;
+    }
+    a {
+      color: #99401e;
+    }
+    #warn {
+      color: #912900;
+    }
+    input {
+      max-width: 100%;
+    }
+    @media (max-width: 600px) {
+      .hero {
+        background-size: auto 78%;
+        background-position: right -55px bottom;
+        padding: 20px;
+      }
+      .hero p {
+        max-width: 50%;
+      }
+      body {
+        padding: 0 4% 50px;
+      }
+      h2 {
+        font-size: 21px;
+      }
+      article {
+        padding: 14px;
+      }
+      article button {
+        padding: 12px;
+      }
+      summary span {
+        float: none;
+        display: block;
+      }
+      header {
+        padding: 16px 0;
+      }
+    }
+    .intro {
+      font-size: 14px;
+      background: #ffe4d5;
+    }
+    .intro button {
+      background: white;
+      flex-shrink: 0;
+    }
+    #profile label {
+      display: block;
+      font-size: 14px;
+      font-weight: 600;
+      margin-top: 16px;
+    }
+    #profile select,
+    #profile input[type="number"] {
+      display: block;
+      width: 100%;
+      margin-top: 7px;
+      font-size: 16px;
+    }
+    #profile .fields label {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .fields {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 0 12px;
+    }
+    #profile .check {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-height: 44px;
+    }
+    .check input {
+      width: 21px;
+      height: 21px;
+      flex-shrink: 0;
+      accent-color: #c44518;
+    }
+    nav button {
+      font-size: clamp(11px, 3.4vw, 14px);
+    }
+    @media (max-width: 370px) {
+      .intro {
+        flex-wrap: wrap;
+      }
+    }
+    fieldset {
+      border: 0;
+      padding: 0;
+      margin: 20px 0 0;
+    }
+    legend {
+      font-weight: bold;
+      margin-bottom: 8px;
+    }
+    .choice {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 11px;
+      background: #f6f5ef;
+      border-radius: 12px;
+      margin: 5px 0;
+      cursor: pointer;
+    }
+    .choice:has(:checked),
+    .coach {
+      background: #ffdfcd;
+    }
+    .choice input {
+      width: 18px;
+      height: 18px;
+      accent-color: #c44518;
+    }
+    .coach h3,
+    .score h2 {
+      margin-top: 8px;
+    }
+    .score {
+      background: #222a22;
+      color: white;
+    }
+    .bar {
+      display: grid;
+      grid-template-columns: 115px 1fr 22px;
+      gap: 10px;
+      margin-top: 12px;
+      align-items: center;
+      font-size: 14px;
+    }
+    .bar b {
+      text-align: right;
+    }
+    .metric {
+      padding: 16px 0;
+      border-bottom: 1px solid #eee;
+    }
+    .metric svg {
+      width: 100%;
+      max-height: 100px;
+    }
+    .ends {
+      display: flex;
+      justify-content: space-between;
+    }
+    #measure input {
+      display: block;
+      width: 100%;
+      margin: 6px 0 16px;
+    }
+    #measure label {
+      font-size: 14px;
+    }
+    button:disabled {
+      opacity: 0.4;
+    }
+    #impact {
+      font-size: 14px;
+    }
+    #profile input[type="text"] {
+      display: block;
+      width: 100%;
+      margin-top: 7px;
+    }
+    #skill,
+    #elastic {
+      padding: 1px 14px 10px;
+      background: #f6f5ef;
+      border-radius: 12px;
+    }
+    #elastic input,
+    #elastic select {
+      background: white;
+    }
+  </style>
+  <header><strong>Tempo</strong><small>Abdos / 2027</small></header>
+  <nav></nav>
+  <p id="warn" role="alert"></p>
+  <main></main>
+  <dialog></dialog>
+  <script src="app.js"></script>
+</html>
