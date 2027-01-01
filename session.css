@@ -1,11 +1,63 @@
-.workout{width:100%;height:100%;max-width:none;max-height:none;margin:0;border-radius:0;padding:max(18px,env(safe-area-inset-top)) 5% max(14px,env(safe-area-inset-bottom));background:#f6f5ef}
-.workout .sessionBody,.workout .actions{max-width:660px;margin:0 auto}
-.workout .actions{position:sticky;bottom:0;background:#f6f5ef;padding:10px 0}
-.workout .actions button{flex:auto;font-size:15px}
-.workout .big{font-size:clamp(28px,7vw,50px)}
-.workout tempo-demo{background:#e8ebe1}
-.workout tempo-demo canvas{max-height:34dvh}
-.workout .target{font-size:14px;color:#764325}
-.guide label{display:flex;align-items:center;gap:12px;padding:8px 0}
-.guide input{width:20px;height:20px;accent-color:#c44518}
-@media (orientation:landscape) and (max-height:550px){.workout .visual:not(:empty){width:44%;float:left;margin-right:4%}.workout .actions{clear:both}.workout tempo-demo canvas{max-height:42dvh}}
+.workout {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border-radius: 0;
+  padding: max(18px, env(safe-area-inset-top)) 5%
+    max(14px, env(safe-area-inset-bottom));
+  background: #f6f5ef;
+}
+.workout .sessionBody,
+.workout .actions {
+  max-width: 660px;
+  margin: 0 auto;
+}
+.workout .actions {
+  position: sticky;
+  bottom: 0;
+  background: #f6f5ef;
+  padding: 10px 0;
+}
+.workout .actions button {
+  flex: auto;
+  font-size: 15px;
+}
+.workout .big {
+  font-size: clamp(28px, 7vw, 50px);
+}
+.workout tempo-demo {
+  background: #e8ebe1;
+}
+.workout tempo-demo canvas {
+  max-height: 34dvh;
+}
+.workout .target {
+  font-size: 14px;
+  color: #764325;
+}
+.guide label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+}
+.guide input {
+  width: 20px;
+  height: 20px;
+  accent-color: #c44518;
+}
+@media (orientation: landscape) and (max-height: 550px) {
+  .workout .visual:not(:empty) {
+    width: 44%;
+    float: left;
+    margin-right: 4%;
+  }
+  .workout .actions {
+    clear: both;
+  }
+  .workout tempo-demo canvas {
+    max-height: 42dvh;
+  }
+}
