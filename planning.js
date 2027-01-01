@@ -2,10 +2,23 @@
 const Planning = (() => {
   /** @typedef {'run'|'bike'|'strength'|'other'} Sport */
   /** @typedef {{id:string,date:string,title:string,sport:Sport,kind:'session'|'race'|'activity'|'recovery',minutes:number,intensity:number,distanceKm:number,done:boolean,source:string}} Entry */
-  /** @typedef {{moves:Record<string,string>,events:Entry[],fatigue:{date:string,level:number,sleep:number,pain:boolean}}} State */
-  const KEY = "tempo.2027.planning.v12";
+  /** Jours d’abdos à partir d’une semaine : 0 lundi, 6 dimanche. @typedef {{from:number,days:number[]}} Rhythm */
+  /** @typedef {{rhythm:Rhythm[],moves:Record<string,string>,events:Entry[],fatigue:{date:string,level:number,sleep:number,pain:boolean}}} State */
+  const KEY = "tempo.2027.planning.v12",
+    MAX_DAYS = 3,
+    PROGRAM = "Programme 8 semaines",
+    DAY_NAMES = [
+      "lundi",
+      "mardi",
+      "mercredi",
+      "jeudi",
+      "vendredi",
+      "samedi",
+      "dimanche",
+    ];
   /** @type {State} */
   let state = {
+    rhythm: [],
     moves: {},
     events: [],
     fatigue: { date: "", level: 0, sleep: 8, pain: false },
@@ -55,10 +68,34 @@ const Planning = (() => {
       throw Error("Sauvegarde invalide.");
     /** @type {Record<string,string>} */ const moves = {};
     for (const [k, v] of Object.entries(d.moves)) {
-      if (!/^(?:[0-9]|[1-4][0-9]|5[01])-[01]$/.test(k) || !validDate(v))
+      if (!/^(?:[0-9]|[1-4][0-9]|5[01])-[012]$/.test(k) || !validDate(v))
         throw Error("Date de séance invalide.");
       moves[k] = v;
     }
+    // Absent des sauvegardes d’avant la v20 : mardi et vendredi.
+    const rhythm = d.rhythm ?? [];
+    if (
+      !Array.isArray(rhythm) ||
+      rhythm.length > 52 ||
+      !rhythm.every(
+        (r, i) =>
+          Number.isInteger(r?.from) &&
+          r.from >= 0 &&
+          r.from < 52 &&
+          (!i || r.from > rhythm[i - 1].from) &&
+          Array.isArray(r.days) &&
+          r.days.length >= 1 &&
+          r.days.length <= MAX_DAYS &&
+          r.days.every(
+            (n, j) =>
+              Number.isInteger(n) &&
+              n >= 0 &&
+              n <= 6 &&
+              (!j || n > r.days[j - 1]),
+          ),
+      )
+    )
+      throw Error("Jours de séance invalides.");
     const ids = new Set();
     const events = d.events.map((e) => {
       if (
@@ -105,6 +142,7 @@ const Planning = (() => {
     )
       throw Error("Ressenti invalide.");
     return {
+      rhythm: rhythm.map(({ from, days }) => ({ from, days: [...days] })),
       moves,
       events,
       fatigue: { date: f.date, level: f.level, sleep: f.sleep, pain: f.pain },
@@ -131,19 +169,19 @@ const Planning = (() => {
   function date(id, defaultIso) {
     return state.moves[id] || defaultIso;
   }
+  /** Jours d’abdos d’une semaine. Les semaines passées gardent leur rythme. @param {number} week */
+  const days = (week) =>
+    state.rhythm.filter((r) => r.from <= week).at(-1)?.days || [1, 4];
+  /** @param {number} week @param {number} a */
+  const dayOf = (week, a) => days(week)[a] ?? days(week).at(-1);
   /** @returns {Entry[]} */
   function entries() {
-    const base = Array.from({ length: 104 }, (_, n) => {
-      const id = `${Math.floor(n / 2)}-${n % 2}`;
+    const base = Core.sessions().map(({ week, a }) => {
+      const id = Core.sessionId(week, a);
       return {
         id,
-        date:
-          Core.state.log[id] ||
-          date(
-            id,
-            addDays("2027-01-04", Math.floor(n / 2) * 7 + (n % 2 ? 4 : 1)),
-          ),
-        title: Core.TITLES[n % 2],
+        date: Core.state.log[id] || Core.scheduled(week, a),
+        title: Core.title(week, a),
         sport: /** @type {Sport} */ ("strength"),
         kind: /** @type {'session'} */ ("session"),
         minutes: 15,
@@ -608,6 +646,7 @@ const Planning = (() => {
     const incoming = validate(data);
     const ids = new Set(state.events.map((e) => e.id));
     const next = validate({
+      rhythm: state.rhythm.length ? state.rhythm : incoming.rhythm,
       events: [
         ...state.events,
         ...incoming.events.filter((e) => !ids.has(e.id)),
@@ -627,7 +666,7 @@ const Planning = (() => {
     race: "Compétition",
     recovery: "Repos",
   };
-  const isTempo = (e) => e.source === "Tempo" && /^\d+-[01]$/.test(e.id);
+  const isTempo = (e) => e.source === "Tempo" && /^\d+-[012]$/.test(e.id);
   const caption = (e) =>
     isTempo(e)
       ? e.done
@@ -750,8 +789,12 @@ const Planning = (() => {
       ),
       UI.group(
         "Outils",
-        UI.row("Programme course ou vélo", "24 sorties sur 8 semaines", () =>
-          program(redraw),
+        UI.row(
+          "Programme course ou vélo",
+          running("run") || running("bike")
+            ? "Modifier les jours ou la durée"
+            : "8 semaines, les jours de ton choix",
+          () => program(redraw),
         ),
         UI.row("Synchroniser Garmin", Garmin.status(), () =>
           Garmin.open(redraw),
@@ -932,27 +975,204 @@ const Planning = (() => {
       ),
     });
   }
+  /** @param {number[]} list */
+  const dayList = (list) =>
+    list
+      .map((i) => DAY_NAMES[i][0].toUpperCase() + DAY_NAMES[i].slice(1, 3))
+      .join(", ");
+  /** Première semaine où de nouveaux jours s’appliquent : celle-ci si rien n’y est
+      fait ni dépassé, sinon la suivante. @param {number[]} next */
+  function firstWeek(next) {
+    const week = Core.weekOf(new Date());
+    const untouched = !Core.slots(week).some((a) => Core.isDone(week, a));
+    return untouched && Core.weekDay(week, next[0]) >= today()
+      ? week
+      : week + 1;
+  }
+  /** Jours et nombre de séances d’abdos. Ne touche ni aux séances faites ni aux semaines passées. */
+  function chooseDays(done) {
+    const before = days(51);
+    let picked = before;
+    const info = h("p", { class: "note", role: "status" });
+    /** Séances à venir déplacées à la main, qui reprendront leur jour normal. */
+    const moved = (from) =>
+      Object.keys(state.moves).filter(
+        (id) => Number(id.split("-")[0]) >= from && !Core.state.log[id],
+      );
+    const draw = () => {
+      if (!picked.length || picked.length > MAX_DAYS) {
+        info.textContent = `Choisis de 1 à ${MAX_DAYS} jours.`;
+        return;
+      }
+      const from = firstWeek(picked),
+        close = picked.find(
+          (d, i) =>
+            picked.length > 1 &&
+            (picked[(i + 1) % picked.length] - d + 7) % 7 === 1,
+        );
+      info.textContent = [
+        `${UI.plural(picked.length, "séance")} par semaine.`,
+        from > 51
+          ? "L’année 2027 est terminée."
+          : `À partir du ${UI.day(Core.weekDay(from, 0)).toLowerCase()}.`,
+        close !== undefined &&
+          `${DAY_NAMES[close]} et ${DAY_NAMES[(close + 1) % 7]} se suivent : laisse plutôt un jour complet entre deux séances.`.replace(
+            /^./,
+            (c) => c.toUpperCase(),
+          ),
+        picked.join() !== before.join() &&
+          moved(from).length > 0 &&
+          "Les séances à venir que tu avais déplacées reprendront ces jours.",
+      ]
+        .filter(Boolean)
+        .join(" ");
+    };
+    draw();
+    const s = UI.sheet({
+      title: "Mes séances d’abdos",
+      body: [
+        h("p", { class: "muted" }, "Touche les jours où tu es disponible."),
+        UI.weekdays("Jours d’abdos", DAY_NAMES, picked, (v) => {
+          picked = v;
+          draw();
+        }),
+        info,
+        h(
+          "p",
+          { class: "muted small" },
+          "Tes séances faites, tes paliers et tes notes ne changent pas.",
+        ),
+      ],
+      footer: UI.button(
+        "Enregistrer",
+        () => {
+          if (!picked.length || picked.length > MAX_DAYS)
+            return UI.toast(`Choisis de 1 à ${MAX_DAYS} jours.`);
+          if (picked.join() === before.join()) return s.close();
+          const from = firstWeek(picked);
+          if (from > 51) return UI.toast("L’année 2027 est terminée.");
+          const old = state,
+            moves = { ...state.moves };
+          for (const id of moved(from)) delete moves[id];
+          state = {
+            ...state,
+            moves,
+            rhythm: [
+              ...state.rhythm.filter((r) => r.from < from),
+              { from, days: picked },
+            ],
+          };
+          if (!save()) return void (state = old);
+          s.close();
+          done();
+        },
+        "primary",
+      ),
+    });
+  }
+
+  /* ---------- Programme course ou vélo ---------- */
+  const PROGRAM_WEEKS = 8,
+    PROGRAM_DAYS = 5;
+  /** @param {string} day */
+  const weekdayOf = (day) => (new Date(day + "T12:00:00").getDay() + 6) % 7;
+  const daysBetween = (a, b) =>
+    Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+  /** Durée d’une sortie facile, selon la semaine du programme. */
+  const easyMinutes = (base, week) =>
+    base * (1 + Math.min(week, 5) * 0.04) * (week % 4 === 3 ? 0.75 : 1);
+  /** Programme en cours d’un sport, ou null. @param {Sport} sport */
+  function running(sport) {
+    const all = state.events
+      .filter((e) => e.source === PROGRAM && e.sport === sport)
+      .sort((a, b) => a.date.localeCompare(b.date));
+    const coming = all.filter(
+      (e) => e.kind === "session" && !e.done && e.date >= today(),
+    );
+    if (!coming.length) return null;
+    // Un ancien programme du même sport ne compte pas.
+    const last = all[all.length - 1].date,
+      recent = all.filter((e) => daysBetween(e.date, last) < PROGRAM_WEEKS * 7);
+    const start = recent[0].date,
+      weekOf = (e) => Math.floor(daysBetween(start, e.date) / 7);
+    const easy =
+      recent.find((e) => e.title.endsWith("endurance facile")) || recent[0];
+    return {
+      start,
+      coming,
+      kept: recent.filter((e) => !coming.includes(e)),
+      weekOf,
+      days: [...new Set(coming.map((e) => weekdayOf(e.date)))].sort(),
+      minutes: Math.max(
+        10,
+        Math.min(180, Math.round(easy.minutes / easyMinutes(1, weekOf(easy)))),
+      ),
+      mode: recent.some((e) => e.intensity === 6) ? "regular" : "easy",
+    };
+  }
+  /** Sorties du programme, semaine par semaine à partir de start.
+      @param {{sport:Sport,mode:string,start:string,base:number,picked:number[]}} plan @returns {Entry[]} */
+  function outings({ sport, mode, start, base, picked }) {
+    const label = sports[sport],
+      offsets = picked
+        .map((d) => (d - weekdayOf(start) + 7) % 7)
+        .sort((a, b) => a - b),
+      count = offsets.length;
+    return Array.from({ length: PROGRAM_WEEKS }, (_, week) =>
+      offsets.map((offset, i) => {
+        const long = count > 1 && i === count - 1,
+          varied =
+            mode === "regular" &&
+            week % 4 !== 3 &&
+            !long &&
+            i === (count > 2 ? 1 : 0);
+        return {
+          id: uid(),
+          date: addDays(start, week * 7 + offset),
+          title:
+            label +
+            " · " +
+            (long
+              ? "sortie longue facile"
+              : !varied
+                ? "endurance facile"
+                : sport === "run"
+                  ? "4 × 1 min soutenue, 2 min facile"
+                  : "5 × 1 min de cadence souple"),
+          sport,
+          kind: /** @type {'session'} */ ("session"),
+          minutes: Math.round(easyMinutes(base, week) * (long ? 1.2 : 1)),
+          intensity: varied ? 6 : 3,
+          distanceKm: 0,
+          done: false,
+          source: PROGRAM,
+        };
+      }),
+    ).flat();
+  }
+  /** Nouvelles sorties à venir. Celles déjà passées ou faites comptent dans leur semaine. */
+  function rebuilt(current, plan) {
+    const all = outings({ ...plan, start: current.start });
+    return Array.from({ length: PROGRAM_WEEKS }, (_, week) => {
+      const kept = current.kept.filter((e) => current.weekOf(e) === week),
+        room = Math.max(0, plan.picked.length - kept.length);
+      const open = all.filter(
+        (e) =>
+          current.weekOf(e) === week &&
+          e.date >= today() &&
+          !kept.some((k) => k.date === e.date),
+      );
+      return open.slice(Math.max(0, open.length - room));
+    }).flat();
+  }
+  /** Crée un programme, ou modifie les sorties à venir de celui en cours. */
   function program(done) {
-    let sport = "run",
-      mode = "easy";
-    const start = UI.input("date", today(), {
-      min: "2000-01-01",
-      max: "2099-10-31",
-      required: true,
-    });
-    const duration = UI.input("number", 25, {
-      min: 10,
-      max: 180,
-      inputmode: "numeric",
-    });
+    /** @type {Sport} */
+    let sport = !running("run") && running("bike") ? "bike" : "run";
+    const body = h("div", { class: "stack" });
     const s = UI.sheet({
       title: "Programme de 8 semaines",
       body: [
-        h(
-          "p",
-          { class: "muted" },
-          "3 sorties par semaine, avec une semaine allégée sur quatre. Garde une allure qui permet de parler.",
-        ),
         UI.segmented(
           "Sport",
           [
@@ -960,7 +1180,93 @@ const Planning = (() => {
             ["bike", "Vélo"],
           ],
           sport,
-          (v) => (sport = v),
+          (v) => {
+            sport = v;
+            draw();
+          },
+        ),
+        body,
+      ],
+    });
+    function draw() {
+      const current = running(sport);
+      let mode = current?.mode || "easy",
+        // Par défaut : la première sortie, puis 2 et 5 jours après.
+        picked = current?.days || defaults(today()),
+        touched = false;
+      const start = UI.input("date", today(), {
+        min: "2000-01-01",
+        max: "2099-10-31",
+        required: true,
+      });
+      const duration = UI.input("number", current?.minutes ?? 25, {
+        min: 10,
+        max: 180,
+        inputmode: "numeric",
+      });
+      const choice = h("div");
+      const drawDays = () =>
+        choice.replaceChildren(
+          UI.weekdays("Jours de sortie", DAY_NAMES, picked, (v) => {
+            picked = v;
+            touched = true;
+            drawFoot();
+          }),
+        );
+      start.onchange = () => {
+        if (touched || !validDate(start.value)) return;
+        picked = defaults(start.value);
+        drawDays();
+      };
+      const drawFoot = () =>
+        s.setFoot(
+          UI.button(
+            current
+              ? "Modifier les sorties à venir"
+              : `Ajouter les ${PROGRAM_WEEKS * picked.length} sorties`,
+            apply,
+            "primary",
+          ),
+        );
+      function apply() {
+        const base = Number(duration.value);
+        if (!picked.length || picked.length > PROGRAM_DAYS)
+          return UI.toast(`Choisis de 1 à ${PROGRAM_DAYS} jours.`);
+        if (!validDate(start.value) || !(base >= 10 && base <= 180))
+          return UI.toast("Vérifie la date et la durée (10 à 180 min).");
+        const plan = { sport, mode, base, picked, start: start.value };
+        const next = current ? rebuilt(current, plan) : outings(plan),
+          kept = current
+            ? state.events.filter((e) => !current.coming.includes(e))
+            : state.events;
+        if (!next.length)
+          return UI.toast(
+            "Il ne reste plus de jour possible. Choisis-en un autre.",
+          );
+        if (kept.length + next.length > 3000)
+          return UI.toast("Limite de 3 000 activités atteinte.");
+        const before = state.events;
+        state.events = [...kept, ...next];
+        if (!save()) return void (state.events = before);
+        selected = next[0].date;
+        month = selected.slice(0, 7);
+        s.close();
+        done();
+      }
+      body.replaceChildren(
+        h(
+          "p",
+          { class: "muted" },
+          current
+            ? `Il reste ${UI.plural(current.coming.length, "sortie")}. Les sorties passées ou faites ne changent pas. Celles à venir sont recalculées, même si tu les avais modifiées.`
+            : "Une semaine allégée sur quatre. Garde une allure qui permet de parler.",
+        ),
+        h(
+          "div",
+          { class: "field" },
+          h("span", {}, "Jours de sortie"),
+          choice,
+          h("small", {}, `De 1 à ${PROGRAM_DAYS} jours par semaine.`),
         ),
         UI.segmented(
           "Rythme",
@@ -971,62 +1277,17 @@ const Planning = (() => {
           mode,
           (v) => (mode = v),
         ),
-        UI.field("Première sortie", start),
+        ...(current ? [] : [UI.field("À partir du", start)]),
         UI.field("Durée d’une sortie facile (min)", duration),
-      ],
-      footer: UI.button(
-        "Ajouter les 24 sorties",
-        () => {
-          const base = Number(duration.value);
-          if (!validDate(start.value) || !(base >= 10 && base <= 180))
-            return UI.toast("Vérifie la date et la durée (10 à 180 min).");
-          if (state.events.length + 24 > 3000)
-            return UI.toast("Limite de 3 000 activités atteinte.");
-          const label = sport === "run" ? "Course" : "Vélo";
-          const generated = Array.from({ length: 24 }, (_, n) => {
-            const week = Math.floor(n / 3),
-              day = n % 3,
-              light = week % 4 === 3;
-            const varied = mode === "regular" && day === 1 && !light;
-            return {
-              id: uid(),
-              date: addDays(start.value, week * 7 + [0, 2, 5][day]),
-              title:
-                label +
-                " · " +
-                (day === 2
-                  ? "sortie longue facile"
-                  : !varied
-                    ? "endurance facile"
-                    : sport === "run"
-                      ? "4 × 1 min soutenue, 2 min facile"
-                      : "5 × 1 min de cadence souple"),
-              sport: /** @type {Sport} */ (sport),
-              kind: /** @type {'session'} */ ("session"),
-              minutes: Math.round(
-                base *
-                  (1 + Math.min(week, 5) * 0.04) *
-                  (light ? 0.75 : 1) *
-                  (day === 2 ? 1.2 : 1),
-              ),
-              intensity: varied ? 6 : 3,
-              distanceKm: 0,
-              done: false,
-              source: "Programme 8 semaines",
-            };
-          });
-          const before = state.events;
-          state.events = [...before, ...generated];
-          if (!save()) return void (state.events = before);
-          selected = start.value;
-          month = selected.slice(0, 7);
-          s.close();
-          done();
-        },
-        "primary",
-      ),
-    });
+      );
+      drawDays();
+      drawFoot();
+    }
+    draw();
   }
+  /** @param {string} start */
+  const defaults = (start) =>
+    [0, 2, 5].map((n) => (weekdayOf(start) + n) % 7).sort();
   function importer(done) {
     const picker = UI.input("file", undefined, {
       accept: ".gpx,.tcx,.csv,.json",
@@ -1083,6 +1344,10 @@ const Planning = (() => {
     on,
     mark,
     date,
+    days,
+    dayOf,
+    chooseDays,
+    dayList,
     advice,
     importer,
     importActivities,

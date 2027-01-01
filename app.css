@@ -371,6 +371,27 @@ nav button[aria-current] {
 .card .segmented [aria-checked="true"] {
   box-shadow: 0 1px 3px #0002;
 }
+.weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 5px;
+}
+.weekdays button {
+  min-width: 0;
+  min-height: 50px;
+  padding: 0;
+  border-radius: 13px;
+  background: var(--sunk);
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 550;
+  text-transform: capitalize;
+}
+.weekdays [aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 650;
+}
 .switch {
   appearance: none;
   -webkit-appearance: none;
@@ -682,6 +703,12 @@ input.inline {
   justify-content: center;
   padding: 3px 0;
   border-radius: 6px;
+}
+.year .slashes:has(i:nth-child(3)) {
+  gap: 2px;
+}
+.year .slashes:has(i:nth-child(3)) i {
+  width: 4px;
 }
 .year .now {
   box-shadow: 0 0 0 1.5px var(--ink);

@@ -176,6 +176,30 @@ const UI = (() => {
     paint(value);
     return box;
   }
+  /** Jours de la semaine, plusieurs choix possibles. Rend les indices triés, 0 lundi. */
+  function weekdays(label, names, selected, onchange) {
+    const picked = new Set(selected);
+    return h(
+      "div",
+      { class: "weekdays", role: "group", "aria-label": label },
+      names.map((name, i) =>
+        h(
+          "button",
+          {
+            type: "button",
+            "aria-label": name,
+            "aria-pressed": String(picked.has(i)),
+            onclick: (e) => {
+              if (!picked.delete(i)) picked.add(i);
+              e.currentTarget.setAttribute("aria-pressed", picked.has(i));
+              onchange([...picked].sort());
+            },
+          },
+          name.slice(0, 3),
+        ),
+      ),
+    );
+  }
   function toggle(label, hint, checked, onchange) {
     return h(
       "label",
@@ -281,6 +305,7 @@ const UI = (() => {
     sheet,
     confirm,
     segmented,
+    weekdays,
     toggle,
     row,
     group,

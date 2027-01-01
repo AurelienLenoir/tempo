@@ -48,7 +48,8 @@ const App = (() => {
       week = Core.weekOf(new Date()),
       next = Core.nextSession(),
       paused = Session.saved();
-    const done = [0, 1].filter((a) => Core.isDone(week, a)).length;
+    const slots = Core.slots(week),
+      done = slots.filter((a) => Core.isDone(week, a)).length;
     root.replaceChildren(
       ...[
         h("header", { class: "page-head" }, h("h1", {}, UI.day(now))),
@@ -58,11 +59,11 @@ const App = (() => {
           : paused
             ? pausedCard(paused)
             : next
-              ? sessionCard(next, done === 2)
+              ? sessionCard(next, Core.weekDone(week))
               : h(
                   "p",
                   { class: "note" },
-                  "Les 104 séances de 2027 sont derrière toi. Bravo !",
+                  "Les séances de 2027 sont derrière toi. Bravo !",
                 ),
         !Core.state.profile &&
           h(
@@ -88,8 +89,8 @@ const App = (() => {
             h(
               "span",
               { class: "tally" },
-              UI.slashes([0, 1].map((a) => (Core.isDone(week, a) ? "on" : ""))),
-              `${done} sur 2`,
+              UI.slashes(slots.map((a) => (Core.isDone(week, a) ? "on" : ""))),
+              `${done} sur ${slots.length}`,
             ),
           ),
           h(
@@ -163,7 +164,7 @@ const App = (() => {
           type: "button",
           class: "hero-main",
           onclick: open,
-          "aria-label": "Voir la séance " + Core.TITLES[a],
+          "aria-label": "Voir la séance " + Core.title(week, a),
         },
         h(
           "span",
@@ -175,7 +176,7 @@ const App = (() => {
               : when(week, a),
         ),
         h("tempo-demo", { move: workout.moves[0].name }),
-        h("span", { class: "hero-title" }, Core.TITLES[a]),
+        h("span", { class: "hero-title" }, Core.title(week, a)),
         h(
           "span",
           {},
@@ -204,7 +205,7 @@ const App = (() => {
         "div",
         { class: "hero-main" },
         h("span", { class: "hero-when" }, "Séance en pause"),
-        h("span", { class: "hero-title" }, Core.TITLES[d.a]),
+        h("span", { class: "hero-title" }, Core.title(d.week, d.a)),
         h("span", {}, "Tu reprends exactement là où tu t’es arrêté."),
       ),
       h(
@@ -448,7 +449,7 @@ const App = (() => {
     let s;
     draw();
     s = UI.sheet({
-      title: Core.TITLES[a],
+      title: Core.title(week, a),
       kind: "tall",
       body: [
         h(
@@ -605,7 +606,7 @@ const App = (() => {
         h(
           "p",
           { class: "muted" },
-          `Comment c’était, ${Core.TITLES[a].toLowerCase()} ?`,
+          `Comment c’était, ${Core.title(week, a).toLowerCase()} ?`,
         ),
         choices,
         unrated &&
@@ -641,11 +642,16 @@ const App = (() => {
                 "div",
                 { class: "celebrate" },
                 UI.slashes(["on", "on", "on"]),
-                h("p", {}, h("b", {}, UI.plural(total, "séance")), " sur 104"),
+                h(
+                  "p",
+                  {},
+                  h("b", {}, UI.plural(total, "séance")),
+                  ` sur ${Core.sessions().length}`,
+                ),
                 h(
                   "p",
                   { class: "muted" },
-                  Core.isDone(week, 1 - a)
+                  Core.weekDone(week)
                     ? "Ta semaine est validée. Place à la récupération."
                     : "Laisse au moins un jour complet avant la prochaine.",
                 ),
@@ -746,6 +752,15 @@ const App = (() => {
           ],
           p.level,
           (v) => set({ level: v }),
+        ),
+      ),
+      UI.group(
+        "Mes séances d’abdos",
+        UI.row(
+          "Jours et nombre de séances",
+          UI.plural(Planning.days(51).length, "séance") + " par semaine",
+          () => Planning.chooseDays(refresh),
+          Planning.dayList(Planning.days(51)),
         ),
       ),
       UI.group(
@@ -917,7 +932,7 @@ const App = (() => {
         h(
           "p",
           {},
-          "Deux séances par semaine, du 4 janvier au 31 décembre 2027, en quatre blocs de 13 semaines.",
+          "De une à trois séances par semaine, selon les jours choisis dans Profil. L’année va du 4 janvier au 31 décembre 2027, en quatre blocs de 13 semaines.",
         ),
         h(
           "div",

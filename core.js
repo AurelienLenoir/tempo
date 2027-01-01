@@ -100,6 +100,9 @@ const Core = (() => {
       ),
     );
   const sessionId = (week, a) => week + "-" + a;
+  /** Type de séance (0 ou 1). La troisième de la semaine alterne. */
+  const routine = (week, a) => (a === 2 ? week % 2 : a);
+  const title = (week, a) => TITLES[routine(week, a)];
 
   const state = {
     log: {},
@@ -116,7 +119,7 @@ const Core = (() => {
       !Array.isArray(o) &&
       Object.entries(o).every(
         ([k, v]) =>
-          /^(?:[0-9]|[1-4][0-9]|5[01])-[01]$/.test(k) &&
+          /^(?:[0-9]|[1-4][0-9]|5[01])-[012]$/.test(k) &&
           typeof v === "string" &&
           /^2027-\d\d-\d\d$/.test(v) &&
           iso(new Date(v + "T12:00")) === v,
@@ -252,8 +255,24 @@ const Core = (() => {
 
   /* ---------- Règles du programme ---------- */
   const scheduled = (week, a) =>
-    Planning.date(sessionId(week, a), weekDay(week, a ? 4 : 1));
+    Planning.date(sessionId(week, a), weekDay(week, Planning.dayOf(week, a)));
   const isDone = (week, a) => !!state.log[sessionId(week, a)];
+  /** Séances d’une semaine : celles déjà faites, complétées par celles prévues. */
+  function slots(week) {
+    const count = Planning.days(week).length,
+      done = [0, 1, 2].filter((a) => isDone(week, a));
+    // Une seule séance par semaine : les deux types alternent.
+    const open = (count === 1 ? [week % 2] : [0, 1, 2].slice(0, count)).filter(
+      (a) => !done.includes(a),
+    );
+    return [...done, ...open.slice(0, Math.max(0, count - done.length))].sort();
+  }
+  const weekDone = (week) => slots(week).every((a) => isDone(week, a));
+  /** Toutes les séances de l’année. */
+  const sessions = () =>
+    Array.from({ length: 52 }, (_, week) =>
+      slots(week).map((a) => ({ week, a })),
+    ).flat();
   function advice(week, a) {
     const now = Planning.advice(today());
     return now.easy ? now : Planning.advice(scheduled(week, a));
@@ -322,18 +341,19 @@ const Core = (() => {
     const c = config(week, a);
     if (c.workout) return c.workout;
     const { reps, hold, p, light, shift, rounds } = dose(week, c);
-    const list = ROUTINES[a].slice();
+    const r = routine(week, a),
+      list = ROUTINES[r].slice();
     const wheel =
       c.wheel && c.level !== "new" && !light && !c.easy && shift >= 0;
     const band =
       light || c.easy || shift < 0 || c.level === "new" ? "light" : c.selected;
-    if (!a && wheel)
+    if (!r && wheel)
       list[2] = [
         "Roue à genoux",
         "À genoux sur un tapis, roue sous les épaules, serre les fessiers. Avance très peu, puis reviens sans creuser le dos. Si tu perds le contrôle, remplace par un reverse crunch. Arrête en cas de douleur.",
         4,
       ];
-    if (!a && c.band)
+    if (!r && c.band)
       list[3] = [
         "Pont avec mini-bande",
         "Résistance " +
@@ -341,14 +361,14 @@ const Core = (() => {
           ". Si elle est indisponible ou trop dure, fais le pont sans bande. Place la boucle au-dessus des genoux. Pieds au sol, maintiens les genoux alignés avec les pieds et lève le bassin sans cambrer.",
         2,
       ];
-    if (a && c.ball)
+    if (r && c.ball)
       list[4] = [
         "Abdos sur ballon",
         "Assis sur un ballon de gym stable, pieds bien à plat et écartés, incline légèrement le buste en arrière. Respire trois fois puis redresse-toi. Reste près d’un appui stable.",
         3,
       ];
     if (c.level === "new") {
-      if (!a)
+      if (!r)
         list[1] = [
           "Planche sur les genoux",
           "Sur les avant-bras et les genoux, aligne les épaules, les hanches et les genoux. Respire.",
@@ -384,12 +404,12 @@ const Core = (() => {
   }
   /** Exercices des deux prochaines séances différentes. */
   function programMoves() {
-    const open = Array.from({ length: 104 }, (_, n) => [n >> 1, n % 2]).filter(
-      ([w, a]) => w >= weekOf(new Date()) && !isDone(w, a),
+    const open = sessions().filter(
+      (s) => s.week >= weekOf(new Date()) && !isDone(s.week, s.a),
     );
-    return [0, 1].flatMap((a) => {
-      const next = open.find((s) => s[1] === a);
-      return next ? workout(...next).moves.map((m) => m.name) : [];
+    return [0, 1].flatMap((type) => {
+      const next = open.find((s) => routine(s.week, s.a) === type);
+      return next ? workout(next.week, next.a).moves.map((m) => m.name) : [];
     });
   }
   /** Motif de pause du programme, ou chaîne vide. */
@@ -401,7 +421,7 @@ const Core = (() => {
   function nextSession() {
     const now = today(),
       current = weekOf(new Date());
-    return Array.from({ length: 104 }, (_, n) => ({ week: n >> 1, a: n % 2 }))
+    return sessions()
       .filter(
         (s) =>
           !isDone(s.week, s.a) &&
@@ -521,7 +541,7 @@ const Core = (() => {
     state,
     KEY,
     PHASES,
-    TITLES,
+    title,
     FEELINGS,
     STRENGTHS,
     today,
@@ -530,6 +550,9 @@ const Core = (() => {
     sessionId,
     scheduled,
     isDone,
+    slots,
+    weekDone,
+    sessions,
     isLight,
     advice,
     config,

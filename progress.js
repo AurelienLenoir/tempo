@@ -258,7 +258,8 @@ const Progress = (() => {
   /** @param {HTMLElement} root */
   function page(root) {
     const redraw = () => page(root);
-    const done = Object.keys(Core.state.log).length;
+    const done = Object.keys(Core.state.log).length,
+      total = Core.sessions().length;
     root.replaceChildren(
       h("header", { class: "page-head" }, h("h1", {}, "Progrès")),
       h(
@@ -271,7 +272,7 @@ const Progress = (() => {
           h(
             "span",
             {},
-            done > 1 ? "séances faites sur 104" : "séance faite sur 104",
+            (done > 1 ? "séances faites sur " : "séance faite sur ") + total,
           ),
         ),
         year(),
@@ -307,7 +308,9 @@ const Progress = (() => {
             Array.from({ length: 13 }, (_, i) => {
               const week = p * 13 + i,
                 box = UI.slashes(
-                  [0, 1].map((a) => (Core.isDone(week, a) ? "on" : "")),
+                  Core.slots(week).map((a) =>
+                    Core.isDone(week, a) ? "on" : "",
+                  ),
                 );
               if (week === current) box.classList.add("now");
               return box;
@@ -731,7 +734,7 @@ const Progress = (() => {
       .map(([id, date]) => {
         const [week, a] = id.split("-").map(Number);
         return UI.row(
-          Core.TITLES[a],
+          Core.title(week, a),
           UI.day(date),
           () => (s.close(), App.openSession(week, a)),
           Core.FEELINGS[Core.state.plans[id]?.rating] || "",
