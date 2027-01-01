@@ -1,30 +1,57 @@
 const worker = /** @type {ServiceWorkerGlobalScope} */ (
   /** @type {unknown} */ (self)
 );
-const key = "tempo27-v6";
-worker.oninstall = (e) =>
-  e.waitUntil(
-    caches
-      .open(key)
-      .then((c) =>
-        c.addAll([
-          "./",
-          "index.html",
-          "app.js",
-          "motion.js",
-          "ridge.svg",
-          "192.png",
-          "512.png",
-          "app.webmanifest",
-        ]),
-      ),
+const release = "7";
+const key = "tempo27-v" + release;
+const files = [
+  "index.html",
+  "app.js",
+  "motion.js",
+  "ridge.svg",
+  "192.png",
+  "512.png",
+  "app.webmanifest",
+];
+worker.oninstall = (event) =>
+  event.waitUntil(
+    (async () => {
+      const cache = await caches.open(key);
+      // Revalidate all assets before replacing the working offline version.
+      await cache.addAll(
+        files.map(
+          (file) =>
+            new Request(new URL(file, worker.registration.scope), {
+              cache: "reload",
+            }),
+        ),
+      );
+      await worker.skipWaiting();
+    })(),
   );
-worker.onfetch = (e) => {
-  if (e.request.url.startsWith(worker.registration.scope))
-    e.respondWith(
-      caches
-        .open(key)
-        .then((c) => c.match(e.request))
-        .then((r) => r || fetch(e.request)),
-    );
+worker.onactivate = (event) =>
+  event.waitUntil(
+    (async () => {
+      await worker.clients.claim();
+      for (const name of await caches.keys()) {
+        if (/^tempo27-v[0-9]+$/.test(name) && name !== key)
+          await caches.delete(name);
+      }
+    })(),
+  );
+worker.onmessage = (event) => {
+  if (event.data === "tempo-version") event.ports[0]?.postMessage(release);
+};
+worker.onfetch = (event) => {
+  const url = new URL(event.request.url),
+    scope = worker.registration.scope;
+  if (event.request.method !== "GET" || !url.href.startsWith(scope)) return;
+  const file =
+    url.pathname.slice(new URL(scope).pathname.length) || "index.html";
+  if (!files.includes(file)) return;
+  event.respondWith(
+    (async () => {
+      const cache = await caches.open(key);
+      return (await cache.match(new URL(file, scope))) || fetch(event.request);
+    })(),
+  );
 };

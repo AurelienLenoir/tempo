@@ -853,7 +853,60 @@ async function restore(input) {
   }
 }
 render();
-if (navigator.serviceWorker && location.protocol !== "file:")
-  navigator.serviceWorker
-    .register("./sw.js")
+if (navigator.serviceWorker && location.protocol !== "file:") {
+  const sw = navigator.serviceWorker;
+  const checkButton = /** @type {HTMLButtonElement} */ (
+    document.getElementById("checkUpdate")
+  );
+  const info = document.getElementById("updateInfo");
+  const refreshButton = document.getElementById("applyUpdate");
+  const version = document.getElementById("version").dataset.version;
+  function compareVersion() {
+    if (!sw.controller) return;
+    const channel = new MessageChannel();
+    channel.port1.onmessage = (event) => {
+      channel.port1.close();
+      if (event.data === version) return;
+      info.textContent =
+        "Une mise à jour est prête. Termine ta séance avant de recharger.";
+      refreshButton.hidden = false;
+      checkButton.hidden = true;
+    };
+    sw.controller.postMessage("tempo-version", [channel.port2]);
+  }
+  refreshButton.onclick = () => location.reload();
+  sw.addEventListener("controllerchange", compareVersion);
+  const registration = sw.register("./sw.js", { updateViaCache: "none" });
+  registration
+    .then(compareVersion)
     .catch(() => (warn.textContent = "Mode hors ligne indisponible."));
+  async function check(manual) {
+    if (checkButton.disabled || checkButton.hidden) return;
+    checkButton.disabled = true;
+    if (manual) info.textContent = "Vérification en cours…";
+    try {
+      const reg = await registration;
+      if (!reg.installing) await reg.update();
+      const candidate = reg.installing || reg.waiting;
+      if (candidate) {
+        if (manual) info.textContent = "Installation en cours…";
+        candidate.addEventListener("statechange", () => {
+          if (candidate.state === "redundant" && manual)
+            info.textContent = "Échec de la mise à jour. Réessaie en ligne.";
+          if (candidate.state === "activated") compareVersion();
+        });
+      } else if (manual) info.textContent = "Tempo est à jour.";
+      compareVersion();
+    } catch {
+      if (manual)
+        info.textContent = "Vérification impossible. Réessaie en ligne.";
+    } finally {
+      checkButton.disabled = false;
+    }
+  }
+  checkButton.onclick = () => check(true);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) check(false);
+  });
+  window.addEventListener("online", () => check(false));
+}

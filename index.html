@@ -413,12 +413,29 @@
       white-space: nowrap;
       background: white;
     }
+    footer {
+      margin-top: 30px;
+      text-align: center;
+    }
+    footer button {
+      font-size: 14px;
+      margin: 6px;
+    }
+    footer small {
+      display: block;
+    }
   </style>
   <header><strong>Tempo</strong><small>Abdos / 2027</small></header>
   <nav></nav>
   <p id="warn" role="alert"></p>
   <main></main>
+  <footer>
+    <small id="version" data-version="7">Tempo · v7</small>
+    <button id="checkUpdate">Vérifier les mises à jour</button>
+    <p id="updateInfo" role="status"></p>
+    <button id="applyUpdate" class="primary" hidden>Recharger Tempo</button>
+  </footer>
   <dialog></dialog>
-  <script src="motion.js"></script>
-  <script src="app.js"></script>
+  <script src="motion.js?v=7"></script>
+  <script src="app.js?v=7"></script>
 </html>
