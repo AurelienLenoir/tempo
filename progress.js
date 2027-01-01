@@ -1,5 +1,4 @@
-// @ts-check
-/* Tableau de bord autonome Tempo. Les photos restent dans IndexedDB, hors exportData(). */
+/* Onglet Progrès : mesures, objectifs, tests, photos. Les photos restent dans IndexedDB, hors exportData(). */
 const Progress = (() => {
   /** @typedef {{id:string,date:string,kg?:number,cm?:number}} Measure */
   /** @typedef {{id:string,name:string,unit:string,start:number,target:number,current:number}} Goal */
@@ -114,99 +113,8 @@ const Progress = (() => {
     data = checked;
     storageWarning = "";
   }
-  /** @type {HTMLDialogElement|null} */ let dialog = null;
-  /** @type {{log:Record<string,string>,measures:Record<string,{kg?:number,cm?:number}>,stats:any}} */
-  let context = { log: {}, measures: {}, stats: {} };
-  let range = 30,
-    metric = "kg",
-    tab = "overview";
-  /** @type {HTMLElement|null} */ let status = null;
-  let photoGeneration = 0;
-  /** @type {string[]} */ let photoURLs = [];
-  function el(tag, text = "", cls = "") {
-    const n = document.createElement(tag);
-    if (text) n.textContent = text;
-    if (cls) n.className = cls;
-    return n;
-  }
-  function button(text, action, cls = "") {
-    const n = document.createElement("button");
-    n.type = "button";
-    n.textContent = text;
-    n.className = cls;
-    n.onclick = action;
-    return n;
-  }
-  function say(text) {
-    if (status) status.textContent = text;
-  }
-  const number = (x) =>
-    Number(x).toLocaleString("fr-FR", { maximumFractionDigits: 1 });
-  const dateLabel = (x) =>
-    new Date(x + "T12:00:00").toLocaleDateString("fr-FR", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    });
-  function section(title) {
-    const n = el("section", "", "pg-card");
-    n.append(el("h3", title));
-    return n;
-  }
-  function input(label, type = "text", value = "", min = "", max = "") {
-    const wrap = el("label", label, "pg-field"),
-      field = document.createElement("input");
-    field.type = type;
-    field.value = String(value);
-    field.required = true;
-    if (type === "number") {
-      field.type = "text";
-      field.pattern = "[0-9]+([.,][0-9]+)?";
-      field.min = min;
-      field.max = max;
-      field.step = "any";
-      field.inputMode = "decimal";
-    }
-    if (type === "date") field.max = day();
-    if (type === "text") field.maxLength = 100;
-    wrap.append(field);
-    return { wrap, field };
-  }
-  function fieldRow(fields) {
-    const r = el("div", "", "pg-fields");
-    fields.forEach((x) => r.append(x.wrap));
-    return r;
-  }
-  function submit(form, label, action) {
-    const b = document.createElement("button");
-    b.type = "submit";
-    b.textContent = label;
-    b.className = "pg-primary";
-    form.append(b);
-    form.onsubmit = (e) => {
-      e.preventDefault();
-      try {
-        for (const field of form.querySelectorAll("input[inputmode=decimal]")) {
-          if (!field.value) continue;
-          field.value = field.value.replace(",", ".");
-          const x = Number(field.value);
-          if (
-            !Number.isFinite(x) ||
-            x < Number(field.min) ||
-            x > Number(field.max) ||
-            (field.step === "1" && !Number.isInteger(x)) ||
-            (field.step === "0.1" && !Number.isInteger(x * 10))
-          )
-            throw Error("Vérifie les valeurs et la précision des mesures.");
-        }
-        action();
-      } catch (err) {
-        say(err instanceof Error ? err.message : "Enregistrement impossible.");
-      }
-    };
-  }
   function allEntries() {
-    const legacy = Object.entries(context.measures)
+    const legacy = Object.entries(Core.state.measures)
       .filter(
         ([m, v]) => /^([0-9]|1[01])$/.test(m) && v && typeof v === "object",
       )
@@ -219,522 +127,6 @@ const Progress = (() => {
     return [...legacy, ...data.entries].sort((a, b) =>
       a.date.localeCompare(b.date),
     );
-  }
-  function sessionDates() {
-    return Object.values(context.log).filter(validDate);
-  }
-  function latest(name) {
-    return allEntries()
-      .filter((x) => finite(x[name], 0.1, 500))
-      .at(-1)?.[name];
-  }
-  function sessionsStats() {
-    const raw = context.stats;
-    const sessions = Array.isArray(raw)
-      ? raw
-      : Array.isArray(raw?.sessions)
-        ? raw.sessions
-        : [];
-    return sessions.filter((x) => x && typeof x === "object");
-  }
-  function rangeStart() {
-    const d = new Date(day() + "T12:00:00");
-    d.setDate(d.getDate() - (range - 1));
-    return d.toISOString().slice(0, 10);
-  }
-  function overview(parent) {
-    const head = el("div", "", "pg-summary");
-    const dates = sessionDates();
-    const items = [
-      ["Séances validées", String(dates.length)],
-      [
-        "Dernier poids",
-        latest("kg") == null ? "—" : number(latest("kg")) + " kg",
-      ],
-      [
-        "Tour de taille",
-        latest("cm") == null ? "—" : number(latest("cm")) + " cm",
-      ],
-    ];
-    items.forEach(([label, value]) => {
-      const box = el("div");
-      box.append(el("span", label), el("b", value));
-      head.append(box);
-    });
-    parent.append(head);
-    const chart = section("Ta progression dans le temps");
-    const controls = el("div", "", "pg-controls");
-    const select = document.createElement("select");
-    select.setAttribute("aria-label", "Mesure de la courbe");
-    [
-      ["kg", "Poids · kg"],
-      ["cm", "Tour de taille · cm"],
-      ["sessions", "Séances validées"],
-    ].forEach(([value, label]) => {
-      const o = document.createElement("option");
-      o.value = value;
-      o.textContent = label;
-      select.append(o);
-    });
-    select.value = metric;
-    select.onchange = () => {
-      metric = select.value;
-      render();
-    };
-    controls.append(select);
-    const ranges = el("div", "", "pg-ranges");
-    [
-      [7, "7 j"],
-      [30, "30 j"],
-      [90, "90 j"],
-      [365, "1 an"],
-    ].forEach(([value, label]) => {
-      const b = button(
-        String(label),
-        () => {
-          range = Number(value);
-          render();
-        },
-        range === value ? "pg-selected" : "",
-      );
-      b.setAttribute("aria-pressed", String(range === value));
-      ranges.append(b);
-    });
-    controls.append(ranges);
-    chart.append(controls);
-    /** @type {{date:string,value:number}[]} */ let points = [];
-    if (metric === "sessions") {
-      const count = {};
-      dates.forEach((d) => (count[d] = (count[d] || 0) + 1));
-      points = Object.entries(count).map(([date, value]) => ({
-        date,
-        value: Number(value),
-      }));
-    } else {
-      const grouped = {};
-      allEntries()
-        .filter((x) => x[metric] !== undefined)
-        .forEach((x) => {
-          (grouped[x.date] ||= []).push(x[metric]);
-        });
-      points = Object.entries(grouped).map(([date, values]) => ({
-        date,
-        value: values.reduce((a, b) => a + b, 0) / values.length,
-      }));
-    }
-    points.sort((a, b) => a.date.localeCompare(b.date));
-    const visible = points.filter(
-      (p) => p.date >= rangeStart() && p.date <= day(),
-    );
-    chart.append(
-      el(
-        "p",
-        metric === "kg"
-          ? "Chaque point représente la moyenne du jour. Le trait orange suit la moyenne mobile sur 7 jours calendaires, avec les mesures disponibles."
-          : metric === "cm"
-            ? "Les saisies d’une même journée sont moyennées."
-            : "Nombre de séances validées chaque jour.",
-        "pg-muted",
-      ),
-    );
-    if (!visible.length)
-      chart.append(
-        el(
-          "p",
-          "Aucune donnée sur cette période. Ajoute une mesure ou élargis la période.",
-          "pg-empty",
-        ),
-      );
-    else {
-      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-      svg.setAttribute("viewBox", "0 0 640 220");
-      svg.setAttribute("role", "img");
-      svg.setAttribute(
-        "aria-label",
-        `${select.selectedOptions[0].textContent} : ${visible.length} journées, de ${number(Math.min(...visible.map((p) => p.value)))} à ${number(Math.max(...visible.map((p) => p.value)))}`,
-      );
-      const avg = visible.map((p) => {
-        const cutoff = new Date(p.date + "T12:00:00");
-        cutoff.setDate(cutoff.getDate() - 6);
-        const rows = points.filter(
-          (q) =>
-            q.date >= cutoff.toISOString().slice(0, 10) && q.date <= p.date,
-        );
-        return {
-          date: p.date,
-          value: rows.reduce((s, q) => s + q.value, 0) / rows.length,
-        };
-      });
-      const values = [...visible, ...(metric === "kg" ? avg : [])].map(
-          (p) => p.value,
-        ),
-        lo = Math.min(...values),
-        hi = Math.max(...values),
-        span = hi - lo || 1;
-      const start = Date.parse(rangeStart() + "T12:00:00"),
-        end = Date.parse(day() + "T12:00:00"),
-        x = (d) =>
-          40 +
-          ((Date.parse(d + "T12:00:00") - start) / (end - start || 1)) * 560,
-        y = (v) => 180 - ((v - lo) / span) * 140;
-      for (let i = 0; i < 3; i++) {
-        const line = document.createElementNS(svg.namespaceURI, "line");
-        line.setAttribute("x1", "40");
-        line.setAttribute("x2", "610");
-        line.setAttribute("y1", String(40 + i * 70));
-        line.setAttribute("y2", String(40 + i * 70));
-        line.setAttribute("class", "pg-gridline");
-        svg.append(line);
-      }
-      const draw = (rows, cls) => {
-        const line = document.createElementNS(svg.namespaceURI, "polyline");
-        line.setAttribute(
-          "points",
-          rows.map((p) => `${x(p.date)},${y(p.value)}`).join(" "),
-        );
-        line.setAttribute("class", cls);
-        svg.append(line);
-      };
-      draw(visible, "pg-line");
-      if (metric === "kg") draw(avg, "pg-average");
-      visible.forEach((p) => {
-        const dot = document.createElementNS(svg.namespaceURI, "circle");
-        dot.setAttribute("cx", String(x(p.date)));
-        dot.setAttribute("cy", String(y(p.value)));
-        dot.setAttribute("r", "4");
-        dot.setAttribute("class", "pg-dot");
-        const title = document.createElementNS(svg.namespaceURI, "title");
-        title.textContent = `${dateLabel(p.date)} : ${number(p.value)}`;
-        dot.append(title);
-        svg.append(dot);
-      });
-      chart.append(svg);
-      const caption = el("div", "", "pg-chart-caption");
-      caption.append(
-        el("span", dateLabel(rangeStart())),
-        el(
-          "span",
-          `${number(lo)} – ${number(hi)} ${metric === "kg" ? "kg" : metric === "cm" ? "cm" : "séances"}`,
-        ),
-        el("span", dateLabel(day())),
-      );
-      chart.append(caption);
-      const detail = document.createElement("details");
-      detail.append(el("summary", "Voir les valeurs de la courbe"));
-      const list = el("ul", "", "pg-values");
-      visible.forEach((p) =>
-        list.append(
-          el(
-            "li",
-            `${dateLabel(p.date)} · ${number(p.value)}${metric === "kg" ? ` · moyenne 7 j : ${number(avg.find((a) => a.date === p.date).value)}` : ""}`,
-          ),
-        ),
-      );
-      detail.append(list);
-      chart.append(detail);
-    }
-    parent.append(chart);
-    const badges = section("Des étapes à célébrer");
-    const badgeGrid = el("div", "", "pg-badges");
-    const activeMonths = new Set(dates.map((d) => d.slice(0, 7))).size;
-    [
-      ["Premier pas", dates.length >= 1, "1 séance"],
-      ["Prendre le rythme", dates.length >= 10, "10 séances"],
-      ["La régularité", dates.length >= 50, "50 séances"],
-      ["Au fil des mois", activeMonths >= 3, "3 mois actifs"],
-      ["À ton écoute", allEntries().length >= 5, "5 mesures"],
-      ["Repère mensuel", data.tests.length >= 1, "1 test"],
-    ].forEach(([name, earned, condition]) => {
-      const badge = el("div", "", earned ? "pg-badge pg-earned" : "pg-badge");
-      badge.append(
-        el("b", `${earned ? "✓" : "○"} ${name}`),
-        el("span", String(condition)),
-      );
-      badgeGrid.append(badge);
-    });
-    badges.append(badgeGrid);
-    parent.append(badges);
-    const records = section("Tes records personnels");
-    if (!data.tests.length)
-      records.append(
-        el(
-          "p",
-          "Enregistre un premier test pour établir tes repères.",
-          "pg-muted",
-        ),
-      );
-    else {
-      for (const [name, label, unit] of [
-        ["plank", "Planche", "s"],
-        ["pushups", "Pompes", "rép."],
-        ["balance", "Équilibre sur un pied", "s"],
-      ]) {
-        const best = data.tests.reduce((a, b) => (a[name] >= b[name] ? a : b));
-        records.append(
-          el(
-            "p",
-            `${label} · ${number(best[name])} ${unit} · ${dateLabel(best.date)}`,
-          ),
-        );
-      }
-    }
-    const training = sessionsStats();
-    if (training.length)
-      records.append(
-        el(
-          "p",
-          `${training.length} séances détaillées dans ton carnet d’entraînement.`,
-          "pg-muted",
-        ),
-      );
-    if (Number.isInteger(context.stats?.sessions))
-      records.append(
-        el(
-          "p",
-          `${context.stats.sessions} bilans d’entraînement enregistrés. Les validations de séances figurent dans le compteur principal.`,
-          "pg-muted",
-        ),
-      );
-    if (Array.isArray(context.stats?.records))
-      context.stats.records.forEach((r) => {
-        if (
-          r &&
-          typeof r.name === "string" &&
-          finite(r.best) &&
-          ["seconds", "reps"].includes(r.unit) &&
-          typeof r.resistance === "string" &&
-          validDate(r.date)
-        )
-          records.append(
-            el(
-              "p",
-              `${r.name} · ${number(r.best)} ${r.unit === "seconds" ? "s" : "rép."} · ${r.resistance || "Sans résistance"} · ${dateLabel(r.date)}`,
-            ),
-          );
-      });
-    if (Array.isArray(context.stats?.progression))
-      context.stats.progression.forEach((p) => {
-        if (p && typeof p.name === "string" && typeof p.message === "string")
-          records.append(el("p", `${p.name} · ${p.message}`, "pg-muted"));
-      });
-    parent.append(records);
-  }
-  function measurements(parent) {
-    const box = section("Ajouter une mesure");
-    box.append(
-      el(
-        "p",
-        "Plusieurs saisies sont possibles le même jour. Pour comparer, garde autant que possible les mêmes conditions.",
-        "pg-muted",
-      ),
-    );
-    const form = document.createElement("form"),
-      date = input("Date", "date", day()),
-      kg = input("Poids · kg", "number", "", "0.1", "500"),
-      cm = input("Tour de taille · cm", "number", "", "0.1", "500");
-    kg.field.required = false;
-    cm.field.required = false;
-    kg.field.step = cm.field.step = "0.1";
-    form.append(fieldRow([date, kg, cm]));
-    submit(form, "Enregistrer", () => {
-      if (!kg.field.value && !cm.field.value)
-        throw Error("Renseigne au moins une mesure.");
-      persist({
-        ...data,
-        entries: [
-          ...data.entries,
-          {
-            id: uid(),
-            date: date.field.value,
-            ...(kg.field.value ? { kg: Number(kg.field.value) } : {}),
-            ...(cm.field.value ? { cm: Number(cm.field.value) } : {}),
-          },
-        ],
-      });
-      render();
-      say("Mesure enregistrée.");
-    });
-    box.append(form);
-    parent.append(box);
-    const history = section("Toutes tes mesures");
-    const list = el("div", "", "pg-history");
-    allEntries()
-      .slice()
-      .reverse()
-      .forEach((x) => {
-        const row = el("div", "", "pg-history-row");
-        row.append(
-          el(
-            "span",
-            `${dateLabel(x.date)} · ${x.kg !== undefined ? number(x.kg) + " kg" : ""}${x.kg !== undefined && x.cm !== undefined ? " · " : ""}${x.cm !== undefined ? number(x.cm) + " cm" : ""}`,
-          ),
-        );
-        row.append(
-          el(
-            "small",
-            x.id.startsWith("legacy-") ? "Suivi mensuel" : "Saisie détaillée",
-          ),
-        );
-        list.append(row);
-      });
-    if (!allEntries().length)
-      list.append(
-        el("p", "Tes premières mesures apparaîtront ici.", "pg-muted"),
-      );
-    history.append(list);
-    parent.append(history);
-  }
-  function goals(parent) {
-    const box = section("Un objectif à ton rythme");
-    box.append(
-      el(
-        "p",
-        "Choisis un repère concret : séances, endurance, mobilité ou une mesure. Les objectifs peuvent monter ou descendre.",
-        "pg-muted",
-      ),
-    );
-    const form = document.createElement("form"),
-      name = input("Nom", "text"),
-      unit = input("Unité", "text"),
-      start = input("Départ", "number", "", "0", "100000"),
-      target = input("Cible", "number", "", "0", "100000"),
-      current = input("Valeur actuelle", "number", "", "0", "100000");
-    unit.field.required = false;
-    unit.field.maxLength = 20;
-    name.field.placeholder = "Ex. Séances ce mois-ci";
-    form.append(fieldRow([name, unit]), fieldRow([start, target, current]));
-    submit(form, "Créer mon objectif", () => {
-      persist({
-        ...data,
-        goals: [
-          ...data.goals,
-          {
-            id: uid(),
-            name: name.field.value.trim(),
-            unit: unit.field.value.trim(),
-            start: +start.field.value,
-            target: +target.field.value,
-            current: +current.field.value,
-          },
-        ],
-      });
-      render();
-      say("Objectif créé.");
-    });
-    box.append(form);
-    parent.append(box);
-    data.goals.forEach((g) => {
-      const card = section(g.name),
-        ratio = Math.max(
-          0,
-          Math.min(1, (g.current - g.start) / (g.target - g.start)),
-        );
-      card.append(
-        el(
-          "p",
-          `${number(g.current)} / ${number(g.target)} ${g.unit} · ${Math.round(ratio * 100)} %`,
-        ),
-      );
-      const bar = document.createElement("progress");
-      bar.max = 1;
-      bar.value = ratio;
-      bar.setAttribute("aria-label", g.name);
-      card.append(
-        bar,
-        el("p", `Départ : ${number(g.start)} ${g.unit}`, "pg-muted"),
-      );
-      const f = document.createElement("form"),
-        value = input(
-          "Mettre à jour",
-          "number",
-          String(g.current),
-          "0",
-          "100000",
-        );
-      f.append(value.wrap);
-      submit(f, "Actualiser", () => {
-        persist({
-          ...data,
-          goals: data.goals.map((x) =>
-            x.id === g.id ? { ...x, current: +value.field.value } : x,
-          ),
-        });
-        render();
-        say("Objectif actualisé.");
-      });
-      card.append(f);
-      parent.append(card);
-    });
-  }
-  function tests(parent) {
-    const box = section("Ton rendez-vous mensuel");
-    box.append(
-      el(
-        "p",
-        "Compare les mêmes variantes et conditions, sans chercher l’épuisement. Arrête en cas de douleur. Une nouvelle saisie conserve les précédentes.",
-        "pg-muted",
-      ),
-    );
-    const latestTest = data.tests
-      .slice()
-      .sort((a, b) => a.date.localeCompare(b.date))
-      .at(-1);
-    box.append(
-      el(
-        "p",
-        latestTest
-          ? `Dernier test : ${dateLabel(latestTest.date)}${latestTest.date.slice(0, 7) === day().slice(0, 7) ? " · repère du mois enregistré" : " · nouveau repère mensuel disponible"}`
-          : "Ton premier test établit ton point de départ.",
-        "pg-callout",
-      ),
-    );
-    const form = document.createElement("form"),
-      date = input("Date", "date", day()),
-      plank = input("Planche · secondes", "number", "", "0", "7200"),
-      pushups = input("Pompes · répétitions", "number", "", "0", "1000"),
-      balance = input(
-        "Équilibre sur un pied · secondes",
-        "number",
-        "",
-        "0",
-        "7200",
-      );
-    pushups.field.step = "1";
-    form.append(fieldRow([date, plank, pushups, balance]));
-    submit(form, "Enregistrer le test", () => {
-      persist({
-        ...data,
-        tests: [
-          ...data.tests,
-          {
-            id: uid(),
-            date: date.field.value,
-            plank: +plank.field.value,
-            pushups: +pushups.field.value,
-            balance: +balance.field.value,
-          },
-        ],
-      });
-      render();
-      say("Test enregistré.");
-    });
-    box.append(form);
-    parent.append(box);
-    const history = section("Tes repères précédents");
-    data.tests
-      .slice()
-      .sort((a, b) => b.date.localeCompare(a.date))
-      .forEach((t) =>
-        history.append(
-          el(
-            "p",
-            `${dateLabel(t.date)} · Planche ${number(t.plank)} s · Pompes ${number(t.pushups)} · Équilibre ${number(t.balance)} s`,
-          ),
-        ),
-      );
-    if (!data.tests.length)
-      history.append(el("p", "Aucun test pour le moment.", "pg-muted"));
-    parent.append(history);
   }
   /** @returns {Promise<IDBDatabase>} */
   function db() {
@@ -791,14 +183,6 @@ const Progress = (() => {
       tx.onabort = () => reject(Error("Enregistrement photo interrompu."));
     });
   }
-  function download(blob, name) {
-    const url = URL.createObjectURL(blob),
-      a = document.createElement("a");
-    a.href = url;
-    a.download = name;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
-  }
   function blobData(blob) {
     return new Promise((resolve, reject) => {
       const r = new FileReader();
@@ -807,245 +191,793 @@ const Progress = (() => {
       r.readAsDataURL(blob);
     });
   }
-  async function photos(parent, generation) {
-    const box = section("Ton journal photo privé");
-    box.append(
-      el(
-        "p",
-        "Les photos restent sur cet appareil, dans ce navigateur. Elles ne sont ni envoyées ni incluses dans la sauvegarde générale. Le stockage local peut être effacé : sauvegarde-les séparément.",
-        "pg-muted",
+  const METRICS = { kg: "Poids", cm: "Tour de taille" };
+  const RANGES = [
+    [30, "1 mois"],
+    [90, "3 mois"],
+    [365, "1 an"],
+  ];
+  let metric = "kg",
+    range = 90;
+  const store = (next) => {
+    try {
+      persist(next);
+      return true;
+    } catch {
+      UI.toast(
+        "Enregistrement impossible. Vérifie les valeurs et l’espace disponible.",
+      );
+      return false;
+    }
+  };
+  const series = (name) => {
+    /** @type {Map<string, number[]>} */ const days = new Map();
+    for (const x of allEntries())
+      if (x[name] !== undefined)
+        days.set(x.date, [...(days.get(x.date) || []), x[name]]);
+    return [...days].map(([date, v]) => ({
+      date,
+      value: v.reduce((a, b) => a + b, 0) / v.length,
+    }));
+  };
+  const latest = (name) => series(name).at(-1)?.value;
+  const signed = (x, unit) =>
+    (x > 0 ? "+" : x < 0 ? "−" : "±") +
+    UI.number(Math.abs(Math.round(x * 10) / 10)) +
+    " " +
+    unit;
+  /** @param {HTMLElement} root */
+  function page(root) {
+    const redraw = () => page(root);
+    const done = Object.keys(Core.state.log).length;
+    root.replaceChildren(
+      h("header", { class: "page-head" }, h("h1", {}, "Progrès")),
+      h(
+        "section",
+        { class: "card pad" },
+        h(
+          "div",
+          { class: "figure" },
+          h("b", {}, String(done)),
+          h(
+            "span",
+            {},
+            done > 1 ? "séances faites sur 104" : "séance faite sur 104",
+          ),
+        ),
+        year(),
+      ),
+      chartCard(redraw),
+      goalsCard(redraw),
+      UI.group(
+        "",
+        UI.row("Historique", "Toutes tes séances", openHistory),
+        UI.row("Records et badges", "", openRecords),
+        UI.row("Test du mois", "Planche, pompes, équilibre", () => openTests()),
+        UI.row("Photos", "Gardées sur ce téléphone", openPhotos),
       ),
     );
-    const form = document.createElement("form"),
-      date = input("Date", "date", day()),
-      file = input("Photo · JPEG, PNG ou WebP, 10 Mo max.", "file");
-    file.field.accept = "image/jpeg,image/png,image/webp";
-    form.append(fieldRow([date, file]));
-    submit(form, "Ajouter au journal", () => {
-      const f = file.field.files?.[0];
-      if (
-        !f ||
-        !["image/jpeg", "image/png", "image/webp"].includes(f.type) ||
-        f.size > 10 * 1024 * 1024
-      )
-        throw Error("Choisis une photo JPEG, PNG ou WebP de moins de 10 Mo.");
-      photoWrite([{ id: uid(), date: date.field.value, blob: f }])
-        .then(() => {
-          render();
-          say("Photo conservée sur cet appareil.");
-        })
-        .catch((e) => say(e.message));
-    });
-    box.append(form);
-    const actions = el("div", "", "pg-controls");
-    actions.append(
-      button("Sauvegarder les photos", async () => {
-        try {
-          const rows = await photoRead();
-          const saved = await Promise.all(
-            rows.map(async (x) => ({
-              id: x.id,
-              date: x.date,
-              image: await blobData(x.blob),
-            })),
-          );
-          download(
-            new Blob([JSON.stringify({ tempoPhotos: 1, photos: saved })], {
-              type: "application/json",
+  }
+  function year() {
+    const current = Core.weekOf(new Date());
+    return h(
+      "div",
+      {
+        class: "year",
+        role: "img",
+        "aria-label": "Séances faites, semaine par semaine",
+      },
+      Core.PHASES.map((name, p) =>
+        h(
+          "div",
+          {},
+          h("span", {}, name),
+          h(
+            "div",
+            { class: "year-row" },
+            Array.from({ length: 13 }, (_, i) => {
+              const week = p * 13 + i,
+                box = UI.slashes(
+                  [0, 1].map((a) => (Core.isDone(week, a) ? "on" : "")),
+                );
+              if (week === current) box.classList.add("now");
+              return box;
             }),
-            `tempo-photos-${day()}.json`,
-          );
-          say(
-            "Sauvegarde photo créée. Ce fichier contient tes images privées.",
-          );
-        } catch (e) {
-          say(e.message);
-        }
-      }),
+          ),
+        ),
+      ),
     );
-    const restore = input("Restaurer une sauvegarde photo", "file");
-    restore.field.required = false;
-    restore.field.accept = "application/json,.json";
-    restore.field.onchange = async () => {
-      try {
-        const f = restore.field.files?.[0];
-        if (!f) return;
-        if (f.size > 150 * 1024 * 1024)
-          throw Error("Sauvegarde trop volumineuse (150 Mo maximum).");
-        const raw = JSON.parse(await f.text());
-        if (
-          raw.tempoPhotos !== 1 ||
-          !Array.isArray(raw.photos) ||
-          raw.photos.length > 500
-        )
-          throw Error("Sauvegarde photo invalide.");
-        const rows = await Promise.all(
-          raw.photos.map(async (x) => {
-            if (
-              !short(x.id) ||
-              !validDate(x.date) ||
-              typeof x.image !== "string" ||
-              !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(
-                x.image,
-              ) ||
-              x.image.length > 14 * 1024 * 1024
-            )
-              throw Error("Photo de sauvegarde invalide.");
-            const [meta, base64] = x.image.split(","),
-              binary = atob(base64),
-              bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0)),
-              blob = new Blob([bytes], {
-                type: meta.slice(5, meta.indexOf(";")),
-              });
-            if (blob.size > 10 * 1024 * 1024)
-              throw Error("Photo trop volumineuse.");
-            return { id: x.id, date: x.date, blob };
+  }
+  function chartCard(redraw) {
+    const all = series(metric),
+      last = all.at(-1);
+    const since = new Date();
+    since.setDate(since.getDate() - range + 1);
+    const from = `${since.getFullYear()}-${String(since.getMonth() + 1).padStart(2, "0")}-${String(since.getDate()).padStart(2, "0")}`;
+    const shown = all.filter((p) => p.date >= from && p.date <= day());
+    return h(
+      "section",
+      { class: "card pad" },
+      UI.segmented(
+        "Mesure",
+        Object.entries(METRICS),
+        metric,
+        (v) => ((metric = v), redraw()),
+      ),
+      last
+        ? h(
+            "div",
+            { class: "figure" },
+            h("b", {}, UI.number(last.value)),
+            h(
+              "span",
+              {},
+              metric,
+              all.length > 1 &&
+                h(
+                  "small",
+                  {},
+                  `${signed(last.value - all[0].value, metric)} depuis le ${UI.shortDay(all[0].date)}`,
+                ),
+            ),
+          )
+        : h(
+            "p",
+            { class: "muted" },
+            metric === "kg"
+              ? "Ajoute ton poids pour suivre son évolution."
+              : "Le tour de taille est le meilleur repère pour le ventre. Mesure-le au niveau du nombril.",
+          ),
+      shown.length > 1 && chart(shown),
+      all.length > 1 &&
+        shown.length < 2 &&
+        h("p", { class: "muted" }, "Pas assez de mesures sur cette période."),
+      all.length > 1 &&
+        UI.segmented("Période", RANGES, range, (v) => ((range = v), redraw())),
+      h(
+        "div",
+        { class: "actions" },
+        UI.button("Ajouter une mesure", () => addMeasure(redraw), "primary"),
+        all.length > 0 &&
+          UI.button("Voir les mesures", () => openMeasures(redraw)),
+      ),
+    );
+  }
+  function chart(points) {
+    const W = 320,
+      H = 130,
+      values = points.map((p) => p.value);
+    const lo = Math.min(...values),
+      hi = Math.max(...values),
+      t = (p) => Date.parse(p.date + "T12:00");
+    const x = (p) =>
+      6 +
+      ((t(p) - t(points[0])) / (t(points.at(-1)) - t(points[0]))) * (W - 12);
+    const y = (p) =>
+      hi === lo ? H / 2 : 10 + ((hi - p.value) / (hi - lo)) * (H - 20);
+    const line = points
+      .map((p) => `${x(p).toFixed(1)},${y(p).toFixed(1)}`)
+      .join(" ");
+    const end = points.at(-1),
+      box = h("figure", { class: "chart" });
+    box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="De ${UI.number(values[0])} à ${UI.number(end.value)} ${metric}"><polygon points="6,${H} ${line} ${W - 6},${H}"/><polyline points="${line}"/><circle cx="${x(end)}" cy="${y(end)}" r="5"/></svg>`;
+    box.append(
+      h(
+        "figcaption",
+        {},
+        h("span", {}, UI.shortDay(points[0].date)),
+        h("span", {}, `${UI.number(lo)} à ${UI.number(hi)} ${metric}`),
+        h("span", {}, UI.shortDay(end.date)),
+      ),
+    );
+    return box;
+  }
+  function addMeasure(done) {
+    const date = UI.input("date", day(), { max: day(), required: true });
+    const kg = UI.decimal("", {
+      placeholder: latest("kg") ? UI.number(latest("kg")) : "72,5",
+    });
+    const cm = UI.decimal("", {
+      placeholder: latest("cm") ? UI.number(latest("cm")) : "85",
+    });
+    const s = UI.sheet({
+      title: "Nouvelle mesure",
+      body: [
+        h(
+          "div",
+          { class: "two" },
+          UI.field("Poids (kg)", kg),
+          UI.field("Tour de taille (cm)", cm),
+        ),
+        UI.field("Date", date),
+        h(
+          "p",
+          { class: "muted" },
+          "Remplis une seule case si tu veux. Mesure-toi le matin, dans les mêmes conditions.",
+        ),
+      ],
+      footer: UI.button(
+        "Enregistrer",
+        () => {
+          const a = UI.readDecimal(kg, 0.1, 500),
+            b = UI.readDecimal(cm, 0.1, 500);
+          if (Number.isNaN(a) || Number.isNaN(b))
+            return UI.toast(
+              "Vérifie les valeurs, avec une décimale au maximum.",
+            );
+          if (a === null && b === null)
+            return UI.toast("Remplis au moins une mesure.");
+          if (!validDate(date.value) || date.value > day())
+            return UI.toast("Choisis une date passée ou aujourd’hui.");
+          if (
+            !store({
+              ...data,
+              entries: [
+                ...data.entries,
+                {
+                  id: uid(),
+                  date: date.value,
+                  ...(a === null ? {} : { kg: a }),
+                  ...(b === null ? {} : { cm: b }),
+                },
+              ],
+            })
+          )
+            return;
+          if (b === null) metric = "kg";
+          if (a === null) metric = "cm";
+          s.close();
+          done();
+        },
+        "primary",
+      ),
+    });
+  }
+  const removable = (label, sub, remove) =>
+    h(
+      "div",
+      { class: "row" },
+      h("span", { class: "row-text" }, h("b", {}, label), h("small", {}, sub)),
+      remove && UI.iconButton("close", "Supprimer, " + label, remove),
+    );
+  function openMeasures(done) {
+    const list = h("div", { class: "card rows" });
+    const draw = () =>
+      list.replaceChildren(
+        ...allEntries()
+          .reverse()
+          .map((x) => {
+            const label = [
+              x.kg !== undefined && UI.number(x.kg) + " kg",
+              x.cm !== undefined && UI.number(x.cm) + " cm",
+            ]
+              .filter(Boolean)
+              .join(" · ");
+            const legacy = x.id.startsWith("legacy-");
+            return removable(
+              label,
+              legacy
+                ? "Bilan de " + UI.day(x.date, { month: "long" }).toLowerCase()
+                : UI.day(x.date),
+              legacy
+                ? null
+                : async () => {
+                    if (
+                      !(await UI.confirm(
+                        "Supprimer cette mesure ?",
+                        label,
+                        "Supprimer",
+                        true,
+                      ))
+                    )
+                      return;
+                    if (
+                      store({
+                        ...data,
+                        entries: data.entries.filter((e) => e.id !== x.id),
+                      })
+                    )
+                      draw();
+                  },
+            );
           }),
+      );
+    draw();
+    UI.sheet({ title: "Mesures", kind: "tall", body: list, onclose: done });
+  }
+  /** Un objectif de poids ou de tour de taille suit la dernière mesure. */
+  const goalMetric = (g) =>
+    Object.keys(METRICS).find((k) => METRICS[k] === g.name && k === g.unit);
+  function goalsCard(redraw) {
+    return h(
+      "section",
+      { class: "group" },
+      h(
+        "div",
+        { class: "split" },
+        h("h2", {}, "Objectifs"),
+        UI.button(
+          [UI.icon("plus"), "Ajouter"],
+          () => editGoal(null, redraw),
+          "small",
+        ),
+      ),
+      data.goals.length
+        ? h(
+            "div",
+            { class: "card rows" },
+            data.goals.map((g) => {
+              const current = latest(goalMetric(g)) ?? g.current;
+              const ratio = Math.max(
+                0,
+                Math.min(1, (current - g.start) / (g.target - g.start)),
+              );
+              const row = UI.row(
+                g.name,
+                `${UI.number(current)} → ${UI.number(g.target)} ${g.unit}`,
+                () => editGoal(g, redraw),
+                Math.round(ratio * 100) + " %",
+              );
+              row
+                .querySelector(".row-text")
+                .append(
+                  h(
+                    "span",
+                    { class: "meter" },
+                    h("i", { style: `width:${ratio * 100}%` }),
+                  ),
+                );
+              return row;
+            }),
+          )
+        : h(
+            "p",
+            { class: "muted" },
+            "Fixe une cible, par exemple un tour de taille.",
+          ),
+    );
+  }
+  function editGoal(goal, done) {
+    let type = goal ? goalMetric(goal) || "other" : "cm";
+    const fields = h("div", { class: "stack" });
+    const name = UI.input("text", goal?.name || "", { maxlength: 100 }),
+      unit = UI.input("text", goal?.unit || "", {
+        maxlength: 20,
+        placeholder: "s, rép., km",
+      });
+    const start = UI.decimal(goal?.start ?? ""),
+      target = UI.decimal(goal?.target ?? ""),
+      current = UI.decimal(goal?.current ?? "");
+    const draw = () => {
+      const auto = type !== "other";
+      if (auto && !goal)
+        start.value = latest(type) == null ? "" : UI.number(latest(type));
+      fields.replaceChildren(
+        ...(auto
+          ? []
+          : [
+              h(
+                "div",
+                { class: "two" },
+                UI.field("Nom", name),
+                UI.field("Unité", unit),
+              ),
+            ]),
+        h(
+          "div",
+          { class: "two" },
+          UI.field(auto ? `Départ (${type})` : "Départ", start),
+          UI.field(auto ? `Cible (${type})` : "Cible", target),
+        ),
+        ...(auto
+          ? [
+              h(
+                "p",
+                { class: "muted" },
+                "L’avancement suit ta dernière mesure.",
+              ),
+            ]
+          : goal
+            ? [UI.field("Valeur actuelle", current)]
+            : []),
+      );
+    };
+    draw();
+    const s = UI.sheet({
+      title: goal ? goal.name : "Nouvel objectif",
+      body: [
+        !goal &&
+          UI.segmented(
+            "Objectif",
+            [
+              ["cm", "Tour de taille"],
+              ["kg", "Poids"],
+              ["other", "Autre"],
+            ],
+            type,
+            (v) => ((type = v), draw()),
+          ),
+        fields,
+      ],
+      footer: [
+        UI.button(
+          "Enregistrer",
+          () => {
+            const a = UI.readDecimal(start, 0, 100000, 3),
+              b = UI.readDecimal(target, 0, 100000, 3);
+            const c =
+              type === "other" && goal
+                ? UI.readDecimal(current, 0, 100000, 3)
+                : (goal?.current ?? a);
+            if ([a, b, c].some((v) => v === null || Number.isNaN(v)))
+              return UI.toast("Vérifie le départ et la cible.");
+            if (a === b)
+              return UI.toast("La cible doit être différente du départ.");
+            const label = type === "other" ? name.value.trim() : METRICS[type];
+            if (!label) return UI.toast("Donne un nom à ton objectif.");
+            const next = {
+              id: goal?.id || uid(),
+              name: label,
+              unit: type === "other" ? unit.value.trim() : type,
+              start: a,
+              target: b,
+              current: c,
+            };
+            if (
+              !store({
+                ...data,
+                goals: goal
+                  ? data.goals.map((g) => (g.id === goal.id ? next : g))
+                  : [...data.goals, next],
+              })
+            )
+              return;
+            s.close();
+            done();
+          },
+          "primary",
+        ),
+        goal &&
+          UI.button(
+            "Supprimer",
+            () => {
+              if (
+                !store({
+                  ...data,
+                  goals: data.goals.filter((g) => g.id !== goal.id),
+                })
+              )
+                return;
+              s.close();
+              done();
+            },
+            "danger-text",
+          ),
+      ],
+    });
+  }
+  function openHistory() {
+    const rows = Object.entries(Core.state.log)
+      .sort((a, b) => b[1].localeCompare(a[1]))
+      .map(([id, date]) => {
+        const [week, a] = id.split("-").map(Number);
+        return UI.row(
+          Core.TITLES[a],
+          UI.day(date),
+          () => (s.close(), App.openSession(week, a)),
+          Core.FEELINGS[Core.state.plans[id]?.rating] || "",
         );
-        await photoWrite(rows);
-        render();
-        say("Photos restaurées.");
+      });
+    const s = UI.sheet({
+      title: "Historique",
+      kind: "tall",
+      body: rows.length
+        ? h("div", { class: "card rows" }, rows)
+        : h("p", { class: "muted" }, "Ta première séance apparaîtra ici."),
+    });
+  }
+  function openRecords() {
+    const dates = Object.values(Core.state.log),
+      months = new Set(dates.map((d) => d.slice(0, 7))).size,
+      stats = Training.stats();
+    const badges = [
+      ["Premier pas", dates.length >= 1, "1 séance"],
+      ["Prendre le rythme", dates.length >= 10, "10 séances"],
+      ["La régularité", dates.length >= 50, "50 séances"],
+      ["Au fil des mois", months >= 3, "3 mois actifs"],
+      ["À ton écoute", allEntries().length >= 5, "5 mesures"],
+      ["Repère mensuel", data.tests.length >= 1, "1 test"],
+    ];
+    const best = [
+      ["plank", "Planche", "s"],
+      ["pushups", "Pompes", "rép."],
+      ["balance", "Équilibre", "s"],
+    ]
+      .map(([k, label, unit]) => {
+        const top = data.tests.reduce(
+          (a, b) => (!a || b[k] > a[k] ? b : a),
+          null,
+        );
+        return (
+          top &&
+          removable(
+            `${label} · ${UI.number(top[k])} ${unit}`,
+            "Test du " + UI.shortDay(top.date),
+          )
+        );
+      })
+      .filter(Boolean);
+    const moves = stats.records.map((r) =>
+      removable(
+        `${r.name} · ${r.best} ${r.unit === "seconds" ? "s" : "rép."}`,
+        `Total sur une séance · ${r.resistance} · ${UI.shortDay(r.date.slice(0, 10))}`,
+      ),
+    );
+    UI.sheet({
+      title: "Records et badges",
+      kind: "tall",
+      body: [
+        h(
+          "div",
+          { class: "badges" },
+          badges.map(([name, won, how]) =>
+            h(
+              "div",
+              { class: won ? "won" : "" },
+              UI.slashes(won ? ["on", "on", "on"] : ["", "", ""]),
+              h("b", {}, name),
+              h("small", {}, how),
+            ),
+          ),
+        ),
+        best.length || moves.length
+          ? UI.group("Records", best, moves)
+          : h(
+              "p",
+              { class: "muted" },
+              "Tes records viendront des tests du mois et du détail noté après une séance.",
+            ),
+      ],
+    });
+  }
+  function openTests() {
+    const date = UI.input("date", day(), { max: day() });
+    const f = Object.fromEntries(
+      ["plank", "pushups", "balance"].map((k) => [k, UI.decimal("")]),
+    );
+    const past = data.tests
+      .slice()
+      .sort((a, b) => b.date.localeCompare(a.date));
+    const s = UI.sheet({
+      title: "Test du mois",
+      kind: "tall",
+      body: [
+        h(
+          "p",
+          { class: "muted" },
+          "Garde les mêmes variantes chaque mois et arrête avant que la posture se dégrade.",
+        ),
+        UI.field("Planche (secondes)", f.plank),
+        UI.field("Pompes (répétitions)", f.pushups),
+        UI.field("Équilibre sur un pied (secondes)", f.balance),
+        UI.field("Date", date),
+        past.length > 0 &&
+          UI.group(
+            "Tests précédents",
+            past.map((t) =>
+              removable(
+                UI.day(t.date),
+                `Planche ${UI.number(t.plank)} s · Pompes ${t.pushups} · Équilibre ${UI.number(t.balance)} s`,
+              ),
+            ),
+          ),
+      ],
+      footer: UI.button(
+        "Enregistrer le test",
+        () => {
+          const v = {
+            plank: UI.readDecimal(f.plank, 0, 7200),
+            pushups: UI.readDecimal(f.pushups, 0, 1000),
+            balance: UI.readDecimal(f.balance, 0, 7200),
+          };
+          if (
+            Object.values(v).some((x) => x === null || Number.isNaN(x)) ||
+            !Number.isInteger(v.pushups)
+          )
+            return UI.toast("Remplis les trois résultats.");
+          if (!validDate(date.value) || date.value > day())
+            return UI.toast("Choisis une date passée ou aujourd’hui.");
+          if (
+            !store({
+              ...data,
+              tests: [...data.tests, { id: uid(), date: date.value, ...v }],
+            })
+          )
+            return;
+          s.close();
+          setTimeout(() => UI.toast("Test enregistré."), 200);
+        },
+        "primary",
+      ),
+    });
+  }
+  async function readBackup(file) {
+    if (file.size > 150 * 1024 * 1024)
+      throw Error("Sauvegarde trop volumineuse (150 Mo maximum).");
+    const raw = JSON.parse(await file.text());
+    if (
+      raw.tempoPhotos !== 1 ||
+      !Array.isArray(raw.photos) ||
+      raw.photos.length > 500
+    )
+      throw Error("Ce fichier n’est pas une sauvegarde photo.");
+    return raw.photos.map((x) => {
+      if (
+        !short(x.id) ||
+        !validDate(x.date) ||
+        typeof x.image !== "string" ||
+        x.image.length > 14 * 1024 * 1024 ||
+        !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(x.image)
+      )
+        throw Error("Une photo de la sauvegarde est invalide.");
+      const [meta, base64] = x.image.split(",");
+      return {
+        id: x.id,
+        date: x.date,
+        blob: new Blob(
+          [Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))],
+          { type: meta.slice(5, meta.indexOf(";")) },
+        ),
+      };
+    });
+  }
+  function openPhotos() {
+    /** @type {string[]} */ let urls = [];
+    const free = () => (
+      urls.forEach((u) => URL.revokeObjectURL(u)),
+      (urls = [])
+    );
+    const gallery = h("div", { class: "stack" });
+    const attempt = async (action, message) => {
+      try {
+        await action();
+        if (message) UI.toast(message);
       } catch (e) {
-        say(e.message);
+        UI.toast(e instanceof SyntaxError ? "Fichier illisible." : e.message);
       }
     };
-    actions.append(restore.wrap);
-    box.append(actions);
-    parent.append(box);
-    const gallery = section("Comparer deux moments");
-    parent.append(gallery);
-    try {
+    const picture = (row) => {
+      const url = URL.createObjectURL(row.blob);
+      urls.push(url);
+      return h("img", { src: url, alt: "Photo du " + UI.day(row.date) });
+    };
+    const draw = async () => {
       const rows = (await photoRead()).sort((a, b) =>
         a.date.localeCompare(b.date),
       );
-      if (generation !== photoGeneration || !dialog?.open) return;
-      if (!rows.length) {
-        gallery.append(
-          el(
+      free();
+      if (!rows.length)
+        return gallery.replaceChildren(
+          h(
             "p",
-            "Ajoute une première photo. Elle apparaîtra uniquement ici.",
-            "pg-empty",
+            { class: "muted" },
+            "Prends une première photo de face, puis une par mois avec la même lumière.",
           ),
         );
-        return;
-      }
-      const comparison = el("div", "", "pg-comparison");
-      [0, Math.max(0, rows.length - 1)].forEach((initial) => {
-        const cell = el("div"),
-          select = document.createElement("select");
-        select.setAttribute(
-          "aria-label",
-          comparison.childElementCount ? "Photo après" : "Photo avant",
-        );
-        rows.forEach((p, i) => {
-          const o = document.createElement("option");
-          o.value = String(i);
-          o.textContent = `${dateLabel(p.date)} · photo ${i + 1}`;
-          select.append(o);
-        });
-        select.value = String(initial);
-        const img = document.createElement("img");
-        img.loading = "lazy";
-        const update = () => {
-          const row = rows[+select.value],
-            url = URL.createObjectURL(row.blob);
-          photoURLs.push(url);
-          img.src = url;
-          img.alt = `Photo personnelle du ${dateLabel(row.date)}`;
-        };
-        select.onchange = update;
-        update();
-        cell.append(select, img);
-        comparison.append(cell);
-      });
-      gallery.append(
-        comparison,
-        el(
-          "p",
-          "Les cadrages et la lumière peuvent changer la perception. Ces photos sont des repères personnels.",
-          "pg-muted",
+      gallery.replaceChildren(
+        h(
+          "div",
+          { class: "compare" },
+          [0, rows.length - 1]
+            .slice(0, rows.length > 1 ? 2 : 1)
+            .map((start, side) => {
+              const frame = h("div", { class: "frame" }, picture(rows[start]));
+              const pick = h(
+                "select",
+                {
+                  "aria-label": side ? "Photo après" : "Photo avant",
+                  onchange: () =>
+                    frame.replaceChildren(picture(rows[+pick.value])),
+                },
+                rows.map((r, i) =>
+                  h(
+                    "option",
+                    { value: i },
+                    UI.shortDay(r.date) +
+                      (rows.filter((q) => q.date === r.date).length > 1
+                        ? ` (${i + 1})`
+                        : ""),
+                  ),
+                ),
+              );
+              pick.value = String(start);
+              return h("div", {}, pick, frame);
+            }),
         ),
       );
-    } catch (e) {
-      if (generation === photoGeneration)
-        gallery.append(el("p", e.message, "pg-error"));
-    }
-  }
-  function render() {
-    if (!dialog) return;
-    photoGeneration++;
-    photoURLs.forEach((u) => URL.revokeObjectURL(u));
-    photoURLs = [];
-    dialog.replaceChildren();
-    const header = el("div", "", "pg-header"),
-      intro = el("div");
-    intro.append(
-      el("p", "TEMPO · À TON RYTHME", "pg-eyebrow"),
-      el("h2", "Ta progression"),
+    };
+    const filePicker = (accept, run) => {
+      const input = UI.input("file", undefined, { accept, hidden: true });
+      input.onchange = () => {
+        const file = input.files?.[0];
+        if (file) run(file);
+        input.value = "";
+      };
+      return input;
+    };
+    const add = filePicker("image/jpeg,image/png,image/webp", (file) =>
+      attempt(async () => {
+        if (
+          !["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
+          file.size > 10 * 1024 * 1024
+        )
+          throw Error("Choisis une photo JPEG, PNG ou WebP de moins de 10 Mo.");
+        const taken = new Date(file.lastModified),
+          date = `${taken.getFullYear()}-${String(taken.getMonth() + 1).padStart(2, "0")}-${String(taken.getDate()).padStart(2, "0")}`;
+        await photoWrite([
+          {
+            id: uid(),
+            date: validDate(date) && date <= day() ? date : day(),
+            blob: file,
+          },
+        ]);
+        await draw();
+      }, "Photo ajoutée."),
     );
-    header.append(
-      intro,
-      button("Fermer", () => dialog.close(), "pg-close"),
+    const restore = filePicker("application/json,.json", (file) =>
+      attempt(
+        async () => (await photoWrite(await readBackup(file)), await draw()),
+        "Photos restaurées.",
+      ),
     );
-    dialog.append(header);
-    const nav = el("div", "", "pg-nav");
-    nav.setAttribute("role", "navigation");
-    nav.setAttribute("aria-label", "Sections de progression");
-    [
-      ["overview", "Vue d’ensemble"],
-      ["measurements", "Mesures"],
-      ["goals", "Objectifs"],
-      ["tests", "Tests"],
-      ["photos", "Photos"],
-    ].forEach(([id, label]) => {
-      const b = button(
-        label,
-        () => {
-          tab = id;
-          render();
-        },
-        tab === id ? "pg-selected" : "",
-      );
-      if (tab === id) b.setAttribute("aria-current", "page");
-      nav.append(b);
+    UI.sheet({
+      title: "Photos",
+      kind: "tall",
+      onclose: free,
+      body: [
+        gallery,
+        add,
+        restore,
+        UI.group(
+          "",
+          UI.row(
+            "Sauvegarder les photos",
+            "À faire avant de changer de téléphone",
+            () =>
+              attempt(async () => {
+                const photos = await Promise.all(
+                  (await photoRead()).map(async (x) => ({
+                    id: x.id,
+                    date: x.date,
+                    image: await blobData(x.blob),
+                  })),
+                );
+                if (!photos.length) throw Error("Aucune photo à sauvegarder.");
+                UI.download(
+                  JSON.stringify({ tempoPhotos: 1, photos }),
+                  `tempo-photos-${day()}.json`,
+                  "application/json",
+                );
+              }),
+          ),
+          UI.row(
+            "Restaurer les photos",
+            "Depuis un fichier de sauvegarde",
+            () => restore.click(),
+          ),
+        ),
+        h(
+          "p",
+          { class: "muted small" },
+          "Les photos restent sur ce téléphone. Elles ne font pas partie de la sauvegarde générale.",
+        ),
+      ],
+      footer: UI.button("Ajouter une photo", () => add.click(), "primary"),
     });
-    dialog.append(nav);
-    status = el("p", storageWarning, "pg-status");
-    status.setAttribute("role", "status");
-    status.setAttribute("aria-live", "polite");
-    dialog.append(status);
-    const body = el("div", "", "pg-body");
-    dialog.append(body);
-    if (tab === "overview") overview(body);
-    else if (tab === "measurements") measurements(body);
-    else if (tab === "goals") goals(body);
-    else if (tab === "tests") tests(body);
-    else void photos(body, photoGeneration);
+    void attempt(draw);
   }
   return {
-    open(options = {}) {
-      context = {
-        log: options.log && typeof options.log === "object" ? options.log : {},
-        measures:
-          options.measures && typeof options.measures === "object"
-            ? options.measures
-            : {},
-        stats: options.stats || {},
-      };
-      if (!dialog) {
-        dialog = document.createElement("dialog");
-        dialog.className = "pg-dialog";
-        dialog.setAttribute("aria-label", "Tableau de bord de progression");
-        dialog.addEventListener("close", () => {
-          photoGeneration++;
-          photoURLs.forEach((u) => URL.revokeObjectURL(u));
-          photoURLs = [];
-        });
-        document.body.append(dialog);
-      }
-      if (!dialog.open) dialog.showModal();
-      render();
-    },
+    page,
     exportData() {
       return JSON.parse(JSON.stringify(data));
     },
@@ -1072,7 +1004,6 @@ const Progress = (() => {
         goals: merge(data.goals, incoming.goals),
         tests: merge(data.tests, incoming.tests),
       });
-      if (dialog?.open) render();
       return true;
     },
   };

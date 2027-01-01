@@ -1,36 +1,36 @@
+/* Lecteur de séance plein écran. La progression est mémorisée à chaque étape. */
 const Session = (() => {
-  const saved = "tempo.2027.resume";
-  let current = null,
-    lock,
-    context,
-    voice = false,
-    auto = false,
-    signal = false,
+  const SAVED = Core.KEY + ".resume";
+  /** @type {any} */ let current = null;
+  let player = null,
+    lock = null,
+    audio = null,
     ticker,
     paused = false,
-    position,
-    seconds,
-    lastTick,
-    manualPause = false;
-  function read() {
+    position = 0,
+    seconds = 0,
+    lastTick = 0;
+  /** Séance en pause, si elle est encore valable. */
+  function saved() {
     try {
-      const d = JSON.parse(localStorage.getItem(saved));
+      const d = JSON.parse(localStorage.getItem(SAVED));
       if (
         d &&
         Number.isInteger(d.week) &&
         d.week >= 0 &&
         d.week < 52 &&
         [0, 1].includes(d.a) &&
+        [1, 2, 3].includes(d.rounds) &&
         Array.isArray(d.moves) &&
         d.moves.length &&
         Number.isInteger(d.index) &&
         d.index >= 0 &&
         d.index < 2 * d.moves.length * d.rounds &&
-        [1, 2, 3].includes(d.rounds)
+        !Core.isDone(d.week, d.a)
       )
         return d;
     } catch {
-      /* Fonction facultative indisponible. */
+      /* Aucune séance exploitable. */
     }
     return null;
   }
@@ -38,30 +38,48 @@ const Session = (() => {
     if (!current) return;
     try {
       localStorage.setItem(
-        saved,
+        SAVED,
         JSON.stringify({ ...current, index: position, remaining: seconds }),
       );
     } catch {
-      warn.textContent =
-        "Impossible de mémoriser cette séance sur cet appareil.";
+      /* La séance continue, seule la reprise est perdue. */
+    }
+  }
+  function forget() {
+    try {
+      localStorage.removeItem(SAVED);
+    } catch {
+      /* Stockage indisponible. */
     }
   }
   function say(text) {
-    if (!voice || !window.speechSynthesis) return;
+    if (!Core.state.prefs.voice || !window.speechSynthesis) return;
     speechSynthesis.cancel();
-    const msg = new SpeechSynthesisUtterance(text);
-    msg.lang = "fr-FR";
-    speechSynthesis.speak(msg);
+    const message = new SpeechSynthesisUtterance(text);
+    message.lang = "fr-FR";
+    speechSynthesis.speak(message);
   }
-  function beep() {
-    if (!signal || !context) return;
-    const oscillator = context.createOscillator(),
-      gain = context.createGain();
-    gain.gain.value = 0.055;
-    oscillator.connect(gain);
-    gain.connect(context.destination);
-    oscillator.start();
-    oscillator.stop(context.currentTime + 0.12);
+  function beep(long = false) {
+    if (!Core.state.prefs.signal || !audio) return;
+    const tone = audio.createOscillator(),
+      gain = audio.createGain();
+    gain.gain.value = 0.07;
+    tone.frequency.value = long ? 880 : 587;
+    tone.connect(gain);
+    gain.connect(audio.destination);
+    tone.start();
+    tone.stop(audio.currentTime + (long ? 0.35 : 0.12));
+  }
+  /** À appeler depuis un toucher : Safari n’autorise le son qu’à ce moment. */
+  function unlockAudio() {
+    try {
+      if (window.AudioContext) {
+        audio ??= new AudioContext();
+        audio.resume().catch(() => {});
+      }
+    } catch {
+      /* Son indisponible. */
+    }
   }
   async function keepAwake() {
     if (!navigator.wakeLock || !current || (lock && !lock.released)) return;
@@ -69,198 +87,327 @@ const Session = (() => {
       lock = await navigator.wakeLock.request("screen");
       if (!current) await lock.release();
     } catch {
-      /* Fonction facultative indisponible. */
+      /* Fonction facultative. */
     }
   }
   function stop() {
     clearInterval(ticker);
-    if (voice) window.speechSynthesis?.cancel();
-    lock?.release();
+    window.speechSynthesis?.cancel();
+    lock?.release().catch(() => {});
     lock = null;
     current = null;
-    modal.classList.remove("workout");
+    player?.close();
+    player?.remove();
+    player = null;
   }
-  function banner() {
-    const d = read();
-    if (!d || blocked() || log[d.week + "-" + d.a]) return "";
-    return `<article><div><small>S${d.week + 1} · Séance en pause</small><h3>${title(d.a)}</h3></div><button class="primary" onclick="Session.resume()">Reprendre</button></article>`;
+  function leave() {
+    persist();
+    stop();
+    App.refresh();
   }
-  function resume() {
-    const d = read();
-    if (!d || blocked()) return;
-    w = d.week;
-    render();
-    modal.showModal();
-    begin(d);
-  }
-  function begin(d) {
-    if (
-      !d.index &&
-      d.index !== 0 &&
-      read() &&
-      !confirm("Remplacer la séance en pause par cette nouvelle séance ?")
-    )
-      return;
-    if (!modal.open) modal.showModal();
-    current = d;
-    voice = d.voice;
-    auto = d.auto;
-    signal = d.signal;
-    if (signal && window.AudioContext) {
-      try {
-        context ??= new AudioContext();
-        context.resume().catch(() => {});
-      } catch {
-        /* Fonction facultative indisponible. */
-      }
-    }
-    modal.classList.add("workout");
-    keepAwake();
+  /** Échauffement, puis chaque exercice précédé d’un repos. */
+  function buildSteps(d) {
+    const auto = d.auto ?? Core.state.prefs.auto;
     const list = [
       {
+        kind: "warmup",
         name: "Échauffement",
-        tip: "Marche sur place puis mobilise doucement les épaules et le bassin.",
+        tip: "Marche sur place, puis mobilise doucement les épaules et le bassin.",
         seconds: 120,
-        round: 0,
         dose: "",
+        round: 1,
       },
     ];
-    for (let i = 1; i <= d.rounds; i++)
+    for (let round = 1; round <= d.rounds; round++)
       d.moves.forEach((m, j) => {
-        if (j || i > 1)
+        if (j || round > 1)
           list.push({
+            kind: "rest",
             name: "Repos",
+            tip: "",
             seconds: j ? 30 : 60,
-            tip: "À suivre · " + m.name,
-            round: 0,
             dose: "",
+            round,
+            next: m,
           });
-        const n = parseInt(m.dose) || 5;
+        const reps = parseInt(m.dose) || 5;
         list.push({
           ...m,
+          kind: "move",
+          round,
           seconds:
             m.seconds ||
-            (auto ? Math.max(15, n * (m.dose.includes("côté") ? 8 : 4)) : 0),
-          round: i,
+            (auto ? Math.max(15, reps * (m.dose.includes("côté") ? 8 : 4)) : 0),
+          timed: !!m.seconds,
         });
       });
+    return list;
+  }
+  async function start(week, a, workout) {
+    unlockAudio();
+    if (
+      saved() &&
+      !(await UI.confirm(
+        "Recommencer à zéro ?",
+        "Une séance est déjà en pause. Elle sera remplacée par celle-ci.",
+        "Remplacer",
+      ))
+    )
+      return;
+    run({
+      week,
+      a,
+      moves: workout.moves,
+      rounds: workout.rounds,
+      auto: Core.state.prefs.auto,
+      config: Core.config(week, a),
+    });
+  }
+  function resume() {
+    const d = saved();
+    if (!d || Core.blocked()) return;
+    unlockAudio();
+    run(d);
+  }
+  function run(d) {
+    current = d;
+    const steps = buildSteps(d),
+      works = steps.filter((s) => s.kind === "move").length;
+    player = h("dialog", { class: "player", "aria-label": "Séance en cours" });
+    player.addEventListener("cancel", (e) => {
+      e.preventDefault();
+      leave();
+    });
+    document.body.append(player);
+    player.showModal();
+    keepAwake();
+    function setPaused(value) {
+      paused = value;
+      lastTick = Date.now();
+      player.classList.toggle("is-paused", value);
+      player.querySelector("tempo-demo")?.setPaused?.(value);
+      if (value) window.speechSynthesis?.cancel();
+      const b = player.querySelector("[data-pause]");
+      if (b) {
+        b.replaceChildren(
+          UI.icon(value ? "play" : "pause"),
+          ...(b.classList.contains("btn")
+            ? [value ? "Reprendre" : "Pause"]
+            : []),
+        );
+        b.setAttribute("aria-label", value ? "Reprendre" : "Pause");
+      }
+      persist();
+    }
+    run.setPaused = setPaused;
     function step(i, left = null) {
       clearInterval(ticker);
-      if (i >= list.length) {
+      if (i >= steps.length) {
+        const finished = current;
         stop();
-        finish(d.a, d);
+        App.finish(finished.week, finished.a, finished);
         return;
       }
-      const m = list[i];
+      const s = steps[i],
+        after = steps.slice(i + 1).find((x) => x.kind === "move");
       position = i;
-      seconds = left ?? m.seconds;
+      seconds = left ?? s.seconds;
       paused = false;
-      manualPause = false;
       lastTick = Date.now();
       persist();
-      modal.innerHTML = `<div class="sessionBody"><small></small><progress max="${list.length}" value="${i + 1}"></progress><h2></h2><div class="visual"></div><p></p><div class="target"></div><div class="big"></div></div><div class="actions"><button id="next" class="primary">${m.seconds ? "Passer" : "Fait ✓"}</button><button id="pause">Pause</button>${i ? '<button id="prev">Retour</button>' : ""}<button id="leave">Quitter</button></div>`;
-      const find = (k) => modal.querySelector(k);
-      find("small").textContent = m.round
-        ? "Tour " + m.round + " / " + d.rounds
-        : "Tempo";
-      find("h2").textContent = m.name;
-      find("p").textContent = m.tip;
-      if (m.round) {
-        find(".visual").innerHTML = illustration(m.name);
-      }
-      if (m.seconds && m.dose && !m.dose.endsWith(" s"))
-        find(".target").textContent = m.dose + " · durée indicative";
-      modal.scrollTop = 0;
-      function paint() {
-        const n = Math.ceil(seconds);
-        find(".big").textContent = m.seconds
-          ? Math.floor(n / 60) + ":" + String(n % 60).padStart(2, "0")
-          : m.dose;
-      }
-      function pause() {
-        paused = !paused;
-        manualPause = paused;
-        lastTick = Date.now();
-        find("#pause").textContent = paused ? "Reprendre" : "Pause";
-        const demo = find("tempo-demo button:last-child");
-        if (paused) {
-          if (voice) window.speechSynthesis?.cancel();
-          if (demo?.textContent.includes("Pause")) {
-            demo.dataset.resume = "1";
-            demo.click();
-          }
-        } else if (demo?.dataset.resume) {
-          delete demo.dataset.resume;
-          demo.click();
+      const shown = s.kind === "rest" ? s.next : s;
+      const passed = steps.slice(0, i).filter((x) => x.kind === "move").length;
+      const clock = h("div", { class: "clock" }),
+        bar = h("i");
+      const sound = UI.iconButton(
+        Core.state.prefs.signal || Core.state.prefs.voice ? "sound" : "mute",
+        "Son",
+        () => {
+          const on = !(Core.state.prefs.signal || Core.state.prefs.voice);
+          Core.setPrefs({ signal: on, voice: on });
+          if (!on) window.speechSynthesis?.cancel();
+          sound.replaceChildren(UI.icon(on ? "sound" : "mute"));
+          sound.setAttribute("aria-pressed", String(on));
+        },
+      );
+      const pauseProps = {
+        "data-pause": true,
+        onclick: () => setPaused(!paused),
+      };
+      const main =
+        s.kind !== "move"
+          ? UI.button(
+              s.kind === "rest" ? "Passer le repos" : "Je suis prêt",
+              () => step(i + 1),
+              "primary",
+            )
+          : s.seconds
+            ? UI.button(
+                [UI.icon("pause"), "Pause"],
+                pauseProps.onclick,
+                "primary",
+                { "data-pause": true },
+              )
+            : UI.button(
+                [UI.icon("check"), "Fait"],
+                () => step(i + 1),
+                "primary",
+              );
+      const side =
+        s.kind !== "move"
+          ? h(
+              "button",
+              {
+                type: "button",
+                class: "icon-btn",
+                "aria-label": "Pause",
+                ...pauseProps,
+              },
+              UI.icon("pause"),
+            )
+          : s.seconds
+            ? UI.iconButton("skip", "Exercice suivant", () => step(i + 1))
+            : "";
+      player.className = "player is-" + s.kind;
+      player.replaceChildren(
+        h(
+          "header",
+          {},
+          UI.iconButton("close", "Quitter, la séance reste en pause", leave),
+          h(
+            "span",
+            {},
+            s.kind === "warmup"
+              ? UI.plural(d.rounds, "tour")
+              : `Tour ${s.round} sur ${d.rounds}`,
+          ),
+          sound,
+        ),
+        h(
+          "div",
+          {
+            class: "beats",
+            role: "img",
+            "aria-label": `${passed} exercices faits sur ${works}`,
+          },
+          Array.from({ length: works }, (_, n) =>
+            h("i", {
+              class:
+                n < passed
+                  ? "on"
+                  : n === passed && s.kind === "move"
+                    ? "now"
+                    : "",
+            }),
+          ),
+        ),
+        h(
+          "div",
+          { class: "stage" },
+          Training.animated(shown.name)
+            ? h("tempo-demo", { move: shown.name })
+            : s.kind === "warmup"
+              ? UI.slashes(["on", "on", "on"])
+              : Training.steps(shown.name).length > 0 &&
+                h(
+                  "ol",
+                  { class: "steps" },
+                  Training.steps(shown.name).map((x) => h("li", {}, x.trim())),
+                ),
+        ),
+        h(
+          "div",
+          { class: "cue" },
+          h("h2", {}, s.kind === "rest" ? "Repos" : s.name),
+          s.kind === "rest"
+            ? h(
+                "p",
+                {},
+                "Ensuite : ",
+                h("b", {}, s.next.name),
+                ", " + s.next.dose,
+              )
+            : h(
+                "p",
+                {},
+                Training.animated(s.name) || s.kind === "warmup" ? s.tip : "",
+              ),
+        ),
+        clock,
+        h("div", { class: "timebar" + (s.seconds ? "" : " empty") }, bar),
+        h(
+          "p",
+          { class: "upcoming" },
+          s.kind === "rest"
+            ? ""
+            : after
+              ? "Ensuite : " + after.name
+              : "Dernier exercice",
+        ),
+        h(
+          "footer",
+          {},
+          i ? UI.iconButton("back", "Étape précédente", () => step(i - 1)) : "",
+          main,
+          side,
+        ),
+      );
+      const paint = () => {
+        const n = Math.max(0, Math.ceil(seconds));
+        const time = Math.floor(n / 60) + ":" + String(n % 60).padStart(2, "0");
+        if (s.seconds && !(s.kind === "move" && !s.timed))
+          clock.replaceChildren(h("b", {}, time));
+        else {
+          const [, count, unit] = s.dose.match(/^(\d+)\s*(.*)$/) || [
+            0,
+            s.dose,
+            "",
+          ];
+          clock.replaceChildren(
+            h("b", {}, count),
+            h("span", {}, unit + (s.seconds ? " · " + time : "")),
+          );
         }
-        persist();
-      }
-      find("#pause").onclick = pause;
-      find("#next").onclick = () => step(i + 1);
-      if (i) find("#prev").onclick = () => step(i - 1);
-      find("#leave").onclick = () => modal.close();
+      };
       paint();
-      say(m.name + (m.round ? " " + m.dose : ". " + m.tip));
-      if (m.seconds)
+      bar.style.transform = `scaleX(${s.seconds ? seconds / s.seconds : 0})`;
+      say(
+        s.kind === "rest"
+          ? "Repos. Ensuite, " + s.next.name
+          : s.name + ". " + (s.dose || ""),
+      );
+      if (s.seconds)
         ticker = setInterval(() => {
-          if (paused || !current || !modal.open) return;
+          if (paused || !current) return;
           const now = Date.now(),
             before = Math.ceil(seconds);
           seconds -= (now - lastTick) / 1000;
           lastTick = now;
+          bar.style.transform = `scaleX(${Math.max(0, seconds / s.seconds)})`;
           if (seconds <= 0) {
-            beep();
-            step(i + 1);
-            return;
+            beep(true);
+            return step(i + 1);
           }
           const n = Math.ceil(seconds);
           if (n === before) return;
           paint();
           persist();
           if (n <= 3) beep();
-          if (n === Math.floor(m.seconds / 2) && m.seconds >= 20)
+          if (
+            s.kind === "move" &&
+            s.seconds >= 20 &&
+            n === Math.floor(s.seconds / 2)
+          )
             say("À mi-parcours");
-          if (n === 6 && list[i + 1]) say("Ensuite, " + list[i + 1].name);
         }, 150);
     }
-    step(d.index ?? 0, d.remaining);
+    step(d.index ?? 0, d.remaining ?? null);
   }
-  document.querySelector("dialog").addEventListener("close", () => {
-    if (current && !modal.open) {
-      persist();
-      stop();
-      render();
-    }
-  });
   document.addEventListener("visibilitychange", () => {
     if (!current) return;
-    if (document.hidden && !manualPause)
-      document.getElementById("pause")?.click();
-    else if (!document.hidden) keepAwake();
+    if (document.hidden) {
+      if (!paused) run.setPaused(true);
+    } else keepAwake();
   });
-  function start(a, items, rounds) {
-    const option = (k) =>
-      /** @type {HTMLInputElement} */ (document.getElementById(k))?.checked ||
-      false;
-    begin({
-      week: w,
-      a,
-      moves: items,
-      rounds,
-      voice: option("voice"),
-      signal: option("signal"),
-      auto: option("auto"),
-      config: config(a),
-    });
-  }
-  function complete(a) {
-    const d = read();
-    if (d?.week === w && d.a === a)
-      try {
-        localStorage.removeItem(saved);
-      } catch {
-        /* Fonction facultative indisponible. */
-      }
-  }
-  return { start, resume, banner, complete };
+  return { start, resume, saved, forget };
 })();

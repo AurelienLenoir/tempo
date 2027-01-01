@@ -4,22 +4,32 @@
 
 Deux séances de renforcement par semaine. Application web statique en français, utilisable hors ligne après le premier chargement. Sur iPhone, ajoute le site à l’écran d’accueil et utilise toujours la même installation.
 
-## S’entraîner
+## Les quatre onglets
 
-- Depuis **Semaine**, ouvre une séance. Active le guidage, puis choisis **Adapter ma séance** pour tenir compte du matériel, de la fatigue et du temps disponible. **Démarrer** conserve le parcours de base.
-- La voix et le maintien de l’écran dépendent du navigateur. Les temps de répétition sont indicatifs. Quitter une séance la garde en pause sur cet appareil.
-- **Calendrier sportif** permet de déplacer une séance et d’ajouter des activités, une compétition ou un programme de course ou vélo.
-- Dans **Suivi**, ouvre le tableau de bord pour renseigner tes mesures et objectifs ou ajouter des photos.
-- [Importer depuis Garmin sur Mac et iPhone](garmin/README.md). Le connecteur est destiné à un usage personnel. Il ne fonctionne pas en arrière-plan.
+- **Aujourd’hui** : la prochaine séance. **Commencer** la lance telle quelle, **Adapter** tient compte de ta forme, de ton temps et de ton matériel.
+- **Planning** : le calendrier, avec tes sorties course et vélo. Une sortie intense ou une compétition allège les abdos. C’est aussi ici que tu [importes tes activités Garmin](garmin/README.md).
+- **Progrès** : séances de l’année, poids, tour de taille, objectifs, records, test du mois et photos.
+- **Profil** : niveau, matériel, sons, exercices et sauvegarde.
+
+Quitter une séance la garde en pause sur cet appareil. La voix et le maintien de l’écran allumé dépendent du navigateur.
 
 ## Données
 
-Le navigateur garde l’historique, les mesures et les réglages localement. Les sites de la même origine et les personnes utilisant le même profil de navigateur peuvent y avoir accès. Sur iPhone, Safari et l’icône installée ont des espaces séparés.
+Le navigateur garde tout localement. Les sites de la même origine et les personnes utilisant le même profil de navigateur peuvent y avoir accès. Sur iPhone, Safari et l’icône installée ont des espaces séparés.
 
-Avant tout changement d’appareil ou désinstallation, exporte le JSON dans **Suivi** et les photos séparément dans **Suivi → Tableau de bord → Photos**. Vérifie les fichiers obtenus. Garde ces fichiers privés et hors du dépôt. Le JSON ne contient ni les photos ni une séance interrompue. La restauration conserve les mesures mensuelles locales déjà présentes et le profil déjà configuré.
+Avant de changer d’appareil ou de désinstaller, utilise **Profil → Sauvegarder**, et **Progrès → Photos** pour les photos. Garde ces fichiers privés et hors du dépôt. La sauvegarde ne contient ni les photos ni une séance en pause. La restauration fusionne : les données déjà présentes sont prioritaires.
 
 ## Développement
 
-Aucune compilation de l’interface. Depuis la racine, lancer `python3 -m http.server 8080 --bind 127.0.0.1` et ouvrir http://127.0.0.1:8080/. Les modules sont des scripts classiques chargés avant app.js. Chaque publication doit incrémenter la version dans index.html et sw.js et enregistrer tout nouvel asset dans les deux fichiers.
+Aucune compilation de l’interface. Depuis la racine, lancer `python3 -m http.server 8080 --bind 127.0.0.1` et ouvrir http://127.0.0.1:8080/. Les modules sont des scripts classiques, chargés dans l’ordre d’index.html :
+
+- `ui.js` : création de nœuds, feuilles, champs. Toute navigation secondaire passe par `UI.sheet`.
+- `core.js` : données, règles du programme, sauvegarde. Aucun affichage.
+- `planning.js`, `progress.js`, `training.js`, `session.js` : un domaine chacun, données puis vues.
+- `app.js` : onglets, Aujourd’hui, Profil, mises à jour.
+
+Chaque publication doit incrémenter la version dans index.html (`data-version` et `?v=`) et sw.js, et ajouter tout nouveau fichier à la liste de sw.js. Ne change pas les clés localStorage ni le format JSON exporté : ils portent l’historique existant.
+
+Police Barlow Condensed sous licence SIL OFL (`barlow-LICENSE.txt`).
 
 Pour les tests hors ligne du connecteur, lancer `python3 -m unittest discover -s garmin` depuis la racine. Aucune clé requise.

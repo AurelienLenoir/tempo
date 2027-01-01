@@ -1,8 +1,6 @@
-// @ts-check
 /**
- * Tempo V10. Script classique autonome. Seul global déclaré : const Training.
- * Dépendances natives : DOM, HTMLDialogElement, localStorage, Intl, JSON.
- * Aucun accès aux globals de app.js ou motion.js. Charger training.css séparément.
+ * Exercices, adaptation du jour et performances. Seul global déclaré : const Training.
+ * Utilise h, UI (ui.js) et Core (core.js) à l’exécution.
  * @typedef {{name:string,tip:string,seconds:number,dose:string}} TrainingMove
  * @typedef {{name:string,tip:string,group:string,gear:string,level:string,steps:string[]}} TrainingExercise
  * @typedef {{id:string,label:string,kind:string,kgMin:number|null,kgMax:number|null,color:string}} TrainingResistance
@@ -421,61 +419,8 @@ const Training = (() => {
     data = clean;
     loadError = "";
   }
-  /** @param {unknown} s */
-  const esc = (s) =>
-    String(s).replace(
-      /[&<>"']/g,
-      (c) =>
-        ({
-          "&": "&amp;",
-          "<": "&lt;",
-          ">": "&gt;",
-          '"': "&quot;",
-          "'": "&#39;",
-        })[c] || c,
-    );
   /** @param {string} name */
   const find = (name) => library.find((e) => e.name === name);
-  /** @param {string} tag @param {string} content */
-  const fieldset = (tag, content) =>
-    `<fieldset><legend>${tag}</legend>${content}</fieldset>`;
-  /** @param {HTMLDialogElement} d @param {string} msg */
-  function status(d, msg) {
-    const el = d.querySelector("[data-status]");
-    if (el) el.textContent = msg;
-  }
-  /** @param {string} title @param {string} content */
-  function dialog(title, content) {
-    const d = document.createElement("dialog");
-    d.className = "training-dialog";
-    d.setAttribute("aria-label", title);
-    d.innerHTML = `<div class="tr-heading"><div><small>TEMPO · À TON RYTHME</small><h2>${esc(title)}</h2></div><button type="button" class="tr-close" aria-label="Fermer">×</button></div>${content}<p data-status role="status" class="tr-status">${esc(loadError)}</p>`;
-    document.body.append(d);
-    d.querySelector(".tr-close")?.addEventListener("click", () => d.close());
-    d.addEventListener("close", () => d.remove(), { once: true });
-    d.showModal();
-    return d;
-  }
-  /** @param {TrainingResistance} r */
-  function resistanceLabel(r) {
-    return (
-      r.label +
-      (r.kgMin !== null
-        ? ` · ${r.kgMin}${r.kgMax !== null && r.kgMax !== r.kgMin ? "–" + r.kgMax : ""} kg ${r.kind === "band" ? "(fabricant)" : ""}`
-        : "")
-    );
-  }
-  function resistanceOptions() {
-    return (
-      '<option value="Poids du corps">Poids du corps / aucune</option>' +
-      data.resistances
-        .map(
-          (r) =>
-            `<option value="${esc(resistanceLabel(r))}">${esc(resistanceLabel(r))}</option>`,
-        )
-        .join("")
-    );
-  }
   /** @param {string} name @param {string=} resistance @param {string=} unit */
   function history(name, resistance, unit) {
     return data.sessions
@@ -566,117 +511,6 @@ const Training = (() => {
       progression: names.map(progression),
     };
   }
-  /** @param {string} name */
-  function demo(name) {
-    if (initial.has(name)) return "";
-    const e = find(name);
-    if (!e) return "";
-    return `<div class="tr-demo" role="group" aria-label="Repères pour ${esc(name)}"><small>3 REPÈRES · SANS PRÉCIPITATION</small><ol>${e.steps.map((s) => `<li>${esc(s.trim())}</li>`).join("")}</ol><p>Amplitude confortable, respiration libre. Arrête en cas de douleur.</p></div>`;
-  }
-  /** @param {TrainingExercise} e */
-  function card(e) {
-    const p = progression(e.name);
-    return `<details class="tr-exercise"><summary><span><b>${esc(e.name)}</b><small>${esc(e.group)} · ${esc(e.gear)}</small></span><span class="tr-level">${esc(e.level)}</span></summary>${initial.has(e.name) ? `<tempo-demo move="${esc(e.name)}"></tempo-demo>` : demo(e.name)}<p>${esc(e.tip.replaceAll(" / ", " "))}</p><p class="tr-progress">${esc(p.message)}</p></details>`;
-  }
-  function openLibrary() {
-    const groups = [...new Set(library.map((e) => e.group))];
-    const gears = [...new Set(library.map((e) => e.gear))];
-    const d = dialog(
-      "La bibliothèque",
-      `<p>40 mouvements, pour trouver une option qui te convient. Les repères ne remplacent pas un apprentissage accompagné.</p><div class="tr-tabs"><button type="button" data-library class="tr-selected">Exercices</button><button type="button" data-stock>Mes résistances</button></div><div data-library-panel><label class="tr-search">Rechercher<input type="search" placeholder="Exercice, groupe…" maxlength="100" data-search></label><div class="tr-grid"><label>Zone<select data-group><option value="">Toutes</option>${groups.map((x) => `<option>${esc(x)}</option>`).join("")}</select></label><label>Matériel<select data-gear><option value="">Tout</option>${gears.map((x) => `<option>${esc(x)}</option>`).join("")}</select></label><label>Niveau<select data-level><option value="">Tous</option><option>Accessible</option><option>Intermédiaire</option><option>Confirmé</option></select></label></div><p data-count role="status"></p><div data-results></div></div><div data-stock-panel hidden></div>`,
-    );
-    const render = () => {
-      const val = (sel) =>
-        /** @type {HTMLInputElement} */ (d.querySelector(sel)).value;
-      const q = val("[data-search]").toLocaleLowerCase("fr");
-      const list = library.filter(
-        (e) =>
-          (!val("[data-group]") || e.group === val("[data-group]")) &&
-          (!val("[data-gear]") || e.gear === val("[data-gear]")) &&
-          (!val("[data-level]") || e.level === val("[data-level]")) &&
-          (e.name + " " + e.group).toLocaleLowerCase("fr").includes(q),
-      );
-      const result = d.querySelector("[data-results]");
-      if (result)
-        result.innerHTML =
-          list.map(card).join("") || "<p>Aucun mouvement avec ces filtres.</p>";
-      const count = d.querySelector("[data-count]");
-      if (count)
-        count.textContent = `${list.length} mouvement${list.length > 1 ? "s" : ""} sur 40`;
-    };
-    d.querySelector("[data-library-panel]")?.addEventListener("input", render);
-    d.querySelector("[data-library]")?.addEventListener("click", () =>
-      toggle(false),
-    );
-    d.querySelector("[data-stock]")?.addEventListener("click", () => {
-      toggle(true);
-      renderStock(d);
-    });
-    /** @param {boolean} stock */
-    function toggle(stock) {
-      const a = /** @type {HTMLElement} */ (
-          d.querySelector("[data-library-panel]")
-        ),
-        b = /** @type {HTMLElement} */ (d.querySelector("[data-stock-panel]"));
-      a.hidden = stock;
-      b.hidden = !stock;
-      d.querySelector("[data-library]")?.classList.toggle(
-        "tr-selected",
-        !stock,
-      );
-      d.querySelector("[data-stock]")?.classList.toggle("tr-selected", stock);
-    }
-    render();
-  }
-  /** @param {HTMLDialogElement} d */
-  function renderStock(d) {
-    const panel = d.querySelector("[data-stock-panel]");
-    if (!panel) return;
-    panel.innerHTML = `<p>Nomme chaque bande ou charge pour retrouver exactement le même matériel. Les kg d’une bande varient avec l’étirement et ne sont pas comparables aux haltères ou à une autre marque.</p><div class="tr-stock">${data.resistances.map((r) => `<div><span class="tr-dot tr-${r.color}"></span><span><b>${esc(r.label)}</b><small>${esc(r.kind === "band" ? "Bande élastique" : "Charge libre")} · ${esc(resistanceLabel(r))}</small></span><button type="button" data-remove="${esc(r.id)}" aria-label="Retirer ${esc(r.label)}">Retirer</button></div>`).join("") || "<p>Aucune résistance enregistrée.</p>"}</div><form data-resistance-form><h3>Ajouter un repère</h3><div class="tr-grid"><label>Nom / marque<input name="label" required maxlength="60" placeholder="Mini-bande verte"></label><label>Type<select name="kind"><option value="band">Bande</option><option value="weight">Charge libre</option></select></label><label>Charge mini (kg, facultatif)<input name="min" type="number" min="0.01" max="500" step="0.01" inputmode="decimal"></label><label>Charge maxi (kg, facultatif)<input name="max" type="number" min="0.01" max="500" step="0.01" inputmode="decimal"></label><label>Couleur du repère<select name="color"><option value="green">Vert</option><option value="orange">Orange</option><option value="blue">Bleu</option><option value="gray">Gris</option><option value="red">Rouge</option><option value="purple">Violet</option></select></label></div><p>Inspecte les bandes avant usage et respecte leur notice. Garde-les loin du visage ; pas d’ancrage improvisé.</p><button class="tr-primary" ${data.resistances.length >= 24 ? "disabled" : ""}>Ajouter</button></form>`;
-    panel.querySelectorAll("[data-remove]").forEach((button) =>
-      button.addEventListener("click", () => {
-        const id = /** @type {HTMLElement} */ (button).dataset.remove;
-        try {
-          persist({
-            ...data,
-            resistances: data.resistances.filter((r) => r.id !== id),
-          });
-          renderStock(d);
-          status(
-            d,
-            "Repère retiré du stock. Les anciens résultats sont conservés.",
-          );
-        } catch {
-          status(d, "Enregistrement impossible. Le stock est inchangé.");
-        }
-      }),
-    );
-    const f = /** @type {HTMLFormElement} */ (panel.querySelector("form"));
-    f.onsubmit = (ev) => {
-      ev.preventDefault();
-      const v = new FormData(f),
-        min = String(v.get("min") || ""),
-        max = String(v.get("max") || "");
-      const r = {
-        id: "r-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8),
-        label: String(v.get("label")).trim(),
-        kind: String(v.get("kind")),
-        kgMin: min ? Number(min) : null,
-        kgMax: max ? Number(max) : null,
-        color: String(v.get("color")),
-      };
-      try {
-        persist({ ...data, resistances: [...data.resistances, r] });
-        renderStock(d);
-        status(d, "Résistance ajoutée.");
-      } catch {
-        status(
-          d,
-          "Vérifie le nom, les charges (mini ≤ maxi) et le stockage disponible.",
-        );
-      }
-    };
-  }
   /** @param {TrainingMove[]} moves */
   function copyMoves(moves) {
     return moves.slice(0, 40).map((m) => ({
@@ -686,264 +520,359 @@ const Training = (() => {
       dose: String(m.dose).slice(0, 120),
     }));
   }
-  /** @param {TrainingMove[]} moves @param {number} rounds @param {(plan:{moves:TrainingMove[],rounds:number})=>void} onReady */
-  function prepare(moves, rounds, onReady) {
-    let chosen = copyMoves(moves);
-    const originalRounds = Math.max(1, Math.min(6, Math.floor(rounds) || 1));
-    const d = dialog(
-      "Ta séance du jour",
-      `<form data-prepare><p class="tr-lead">Une séance à la mesure de ta journée.</p><div class="tr-grid"><label>Temps disponible<select name="time"><option value="0">Sans limite particulière</option><option value="8">8 minutes</option><option value="12">12 minutes</option><option value="20">20 minutes</option><option value="30">30 minutes</option></select></label><label>Forme du jour<select name="energy"><option value="normal">Bien</option><option value="low">Fatigué·e</option><option value="verylow">Très fatigué·e</option></select></label></div>${fieldset("Depuis 48 h", `<div class="tr-grid"><label>Course<select name="run"><option value="none">Aucune</option><option value="easy">Facile</option><option value="hard">Longue ou intense</option></select></label><label>Vélo / autre sport<select name="sport"><option value="none">Aucun</option><option value="easy">Facile</option><option value="hard">Long ou intense</option></select></label></div>`)}${fieldset("Matériel disponible aujourd’hui", `<div class="tr-checks">${["Bande", "Ballon", "Roue", "Mur", "Chaise", "Coussin", "Haltères"].map((g) => `<label><input type="checkbox" name="gear" value="${g}" ${["Mur", "Chaise"].includes(g) || moves.some((m) => find(m.name)?.gear === g) ? "checked" : ""}>${g}</label>`).join("")}</div>`)}<label class="tr-check"><input type="checkbox" name="pain">Douleur, blessure ou symptôme inhabituel aujourd’hui</label><p class="tr-note">En cas de douleur, interromps l’exercice. Une fatigue très marquée peut justifier de reporter la séance.</p><div data-chosen></div><div class="tr-estimate" data-estimate role="status"></div><button class="tr-primary" data-ready>Valider et démarrer</button></form>`,
-    );
-    const form = /** @type {HTMLFormElement} */ (d.querySelector("form"));
-    let adjustedRounds = originalRounds;
-    /** @type {Map<string,number>} */ const adjustments = new Map();
-    const refresh = () => {
-      const v = new FormData(form),
-        gear = v.getAll("gear").map(String);
-      let adjusted = copyMoves(chosen);
-      const reduced =
-        v.get("energy") !== "normal" ||
-        v.get("run") === "hard" ||
-        v.get("sport") === "hard";
-      adjusted = adjusted.map((m) => {
-        const e = find(m.name);
-        if (e && e.gear !== "Aucun" && !gear.includes(e.gear)) {
-          const substitute =
-            e.group === "Hanches"
-              ? find("Pont fessier")
-              : find("Marche sur le dos");
-          if (substitute)
-            return {
-              name: substitute.name,
-              tip: substitute.tip.replaceAll(" / ", " "),
-              seconds: 0,
-              dose: "5 répétitions lentes",
-            };
-        }
-        return m;
-      });
-      if (reduced)
-        adjusted = adjusted.map((m) => ({
-          ...m,
-          seconds: m.seconds ? Math.max(5, Math.round(m.seconds * 0.75)) : 0,
-          dose: m.seconds
-            ? Math.max(5, Math.round(m.seconds * 0.75)) + " s"
-            : m.dose.replace(/\d+/, (n) =>
-                String(Math.max(1, Math.floor(Number(n) * 0.75))),
-              ),
-        }));
-      adjusted = adjusted.map((m) => {
-        const delta = adjustments.get(m.name) || 0;
-        if (!delta || (delta > 0 && reduced)) return m;
-        if (m.seconds) {
-          const seconds = Math.max(5, Math.min(600, m.seconds + delta * 3));
-          return { ...m, seconds, dose: seconds + " s" };
-        }
-        return {
-          ...m,
-          dose: m.dose.replace(/\d+/, (n) =>
-            String(Math.max(1, Math.min(100, Number(n) + delta))),
-          ),
-        };
-      });
-      adjustedRounds = Math.max(1, originalRounds - (reduced ? 1 : 0));
-      const budget = Number(v.get("time")) * 60;
-      const estimate = () =>
-        120 +
-        adjustedRounds *
-          adjusted.reduce(
-            (n, m) =>
-              n +
-              (m.seconds ||
-                Math.max(
-                  20,
-                  (parseInt(m.dose) || 5) * (m.dose.includes("côté") ? 8 : 4),
-                )) +
-              30,
-            0,
-          ) +
-        Math.max(0, adjustedRounds - 1) * 60;
-      while (budget && adjustedRounds > 1 && estimate() > budget)
-        adjustedRounds--;
-      while (budget && adjusted.length > 1 && estimate() > budget)
-        adjusted.pop();
-      const blocked = v.has("pain"),
-        tooShort = budget > 0 && estimate() > budget;
-      const el = d.querySelector("[data-estimate]");
-      if (el)
-        el.textContent = blocked
-          ? "Séance en pause : demande un avis adapté avant de reprendre."
-          : `${adjustedRounds} tour${adjustedRounds > 1 ? "s" : ""} · ${adjusted.length} exercices · environ ${Math.ceil(estimate() / 60)} min, échauffement et repos inclus.${reduced ? " Volume allégé." : ""}${tooShort ? " Prévois davantage de temps ou reporte la séance." : ""}`;
-      const button = /** @type {HTMLButtonElement} */ (
-        d.querySelector("[data-ready]")
-      );
-      button.disabled = blocked || tooShort || !adjusted.length;
-      const out = d.querySelector("[data-chosen]");
-      if (out)
-        out.innerHTML = `<h3>Ton parcours du jour</h3>${adjusted
-          .map((m, i) => {
-            const p = progression(m.name),
-              applied = adjustments.has(m.name);
-            const canApply =
-              (p.trend === "reduce" &&
-                history(m.name)[0]?.feeling !== "Douleur") ||
-              (p.trend === "increase" && !reduced);
-            return `<div class="tr-plan-block"><div class="tr-plan"><div><b>${esc(m.name)}</b><small>${esc(m.dose)}</small></div><button type="button" data-swap="${i}">Remplacer</button></div>${p.last !== null ? `<p class="tr-progress">${esc(p.message)}</p>` : ""}${canApply ? `<button type="button" class="tr-adjust" data-progress="${esc(m.name)}" data-delta="${p.trend === "increase" ? 1 : -1}">${applied ? "Annuler l’adaptation" : p.trend === "increase" ? `Essayer +${m.seconds ? "3 secondes" : "1 répétition"}` : `Alléger de ${m.seconds ? "3 secondes" : "1 répétition"}`}</button>` : ""}</div>`;
-          })
-          .join("")}`;
-      return adjusted;
-    };
-    form.addEventListener("change", refresh);
-    form.addEventListener("click", (ev) => {
-      const target = ev.target;
-      if (!(target instanceof HTMLElement)) return;
-      if (target.dataset.progress) {
-        const name = target.dataset.progress;
-        if (adjustments.has(name)) adjustments.delete(name);
-        else adjustments.set(name, Number(target.dataset.delta));
-        refresh();
-        return;
-      }
-      if (!target.dataset.swap) return;
-      const i = Number(target.dataset.swap);
-      const current = refresh();
-      const m = current[i];
-      if (!m) return;
-      const gear = new FormData(form).getAll("gear").map(String);
-      const group = find(m.name)?.group;
-      const alternatives = library
-        .filter(
-          (e) =>
-            e.name !== m.name &&
-            e.level === "Accessible" &&
-            (e.gear === "Aucun" || gear.includes(e.gear)),
-        )
-        .sort((a, b) => Number(b.group === group) - Number(a.group === group));
-      const picker = dialog(
-        "Choisir un remplacement",
-        `<p>Choisis un geste connu et confortable. Le remplacement repart sur une dose douce.</p><div class="tr-alternatives">${alternatives.map((e) => `<button type="button" data-pick="${esc(e.name)}"><b>${esc(e.name)}</b><small>${esc(e.group)} · ${esc(e.gear)}</small></button>`).join("")}</div>`,
-      );
-      picker.addEventListener("click", (e) => {
-        if (!(e.target instanceof Element)) return;
-        const b = /** @type {HTMLElement|null} */ (
-          e.target.closest("[data-pick]")
-        );
-        if (!b) return;
-        const ex = find(b.dataset.pick || "");
-        if (!ex) return;
-        chosen = chosen.map((x, j) =>
-          j === i
-            ? {
-                name: ex.name,
-                tip: ex.tip.replaceAll(" / ", " "),
-                seconds: 0,
-                dose: "5 répétitions lentes",
-              }
-            : x,
-        );
-        picker.close();
-        refresh();
-      });
-    });
-    form.onsubmit = (ev) => {
-      ev.preventDefault();
-      const next = refresh();
-      const b = /** @type {HTMLButtonElement} */ (
-        d.querySelector("[data-ready]")
-      );
-      if (b.disabled) return;
-      d.close();
-      onReady({ moves: next, rounds: adjustedRounds });
-    };
-    refresh();
+  const ALWAYS = ["Aucun", "Mur", "Chaise", "Coussin"];
+  /** Matériel déclaré dans le profil, plus le mobilier courant. */
+  function ownedGear(bodyweight = false) {
+    const p = Core.profile();
+    return [
+      ...ALWAYS,
+      ...(bodyweight
+        ? []
+        : [
+            p.band && "Bande",
+            p.ball && "Ballon",
+            p.wheel && "Roue",
+            p.dumbbell && "Haltères",
+          ].filter(Boolean)),
+    ];
   }
-  /** @param {TrainingMove[]} moves */
-  function review(moves) {
-    const list = copyMoves(moves).filter(
-      (m, i, a) => a.findIndex((x) => x.name === m.name) === i,
+  const gentle = (e) => ({
+    name: e.name,
+    tip: e.tip.replaceAll(" / ", " "),
+    seconds: 0,
+    dose: "5 répétitions lentes",
+  });
+  /** Durée en secondes, échauffement et repos inclus. */
+  function estimate(moves, rounds) {
+    const round = moves.reduce(
+      (n, m) =>
+        n +
+        30 +
+        (m.seconds ||
+          Math.max(
+            20,
+            (parseInt(m.dose) || 5) * (m.dose.includes("côté") ? 8 : 4),
+          )),
+      0,
     );
-    const d = dialog(
-      "Garder une trace",
-      `<p>Facultatif. Note le total réellement réalisé sur la séance pour comparer des séances semblables. Un record personnel est un repère, pas un objectif à dépasser.</p><form data-review>${list.map((m, i) => `<fieldset class="tr-review"><legend>${esc(m.name)}</legend><p class="tr-progress">${esc(progression(m.name).message)}</p><div class="tr-grid"><label>Total réalisé<input name="actual-${i}" type="number" min="0" max="3600" step="1" inputmode="numeric" placeholder="Facultatif"></label><label>Unité<select name="unit-${i}"><option value="reps" ${m.seconds ? "" : "selected"}>Répétitions</option><option value="seconds" ${m.seconds ? "selected" : ""}>Secondes</option></select></label><label>Résistance<select name="resistance-${i}">${resistanceOptions()}</select></label><label>Ressenti<select name="feeling-${i}">${feelings.map((f) => `<option ${f === "Adapté" ? "selected" : ""}>${f}</option>`).join("")}</select></label></div><p data-record="${i}" class="tr-record"></p></fieldset>`).join("")}<p class="tr-note">Pour une bande, garde la même longueur et la même amplitude. Compare seulement à matériel et conditions semblables. Aucun ajout de charge n’est proposé automatiquement.</p><div class="tr-actions"><button class="tr-primary">Enregistrer les repères</button><button type="button" data-skip>Passer</button></div></form>`,
-    );
-    const form = /** @type {HTMLFormElement} */ (d.querySelector("form"));
-    const updateRecords = () => {
-      const v = new FormData(form);
-      list.forEach((m, i) => {
-        const prev = history(
-          m.name,
-          String(v.get("resistance-" + i)),
-          String(v.get("unit-" + i)),
+    return 120 + rounds * round + (rounds - 1) * 60;
+  }
+  /** Ajuste une séance à la forme, au temps et au matériel du jour.
+   * options : { tired, minutes (0 = libre), bodyweight, deltas: Map(nom → ±1) } */
+  function adapt(
+    moves,
+    rounds,
+    { tired = false, minutes = 0, bodyweight = false, deltas = new Map() } = {},
+  ) {
+    const gear = ownedGear(bodyweight);
+    const scale = (m, seconds, reps) =>
+      m.seconds
+        ? { ...m, seconds: seconds(m.seconds), dose: seconds(m.seconds) + " s" }
+        : { ...m, dose: m.dose.replace(/\d+/, (n) => String(reps(Number(n)))) };
+    let list = copyMoves(moves).map((m) => {
+      const e = find(m.name);
+      if (bodyweight && e && !gear.includes(e.gear))
+        m = gentle(
+          find(e.group === "Hanches" ? "Pont fessier" : "Marche sur le dos"),
         );
-        const best = prev.length
-          ? Math.max(...prev.map((e) => e.actual))
-          : null;
-        const p = d.querySelector(`[data-record="${i}"]`);
-        if (p)
-          p.textContent =
-            best === null
-              ? "Aucun repère pour cette combinaison."
-              : `Meilleur total déclaré : ${best} ${v.get("unit-" + i) === "seconds" ? "s" : "répétitions"} · même résistance.`;
-      });
+      if (tired)
+        m = scale(
+          m,
+          (s) => Math.max(5, Math.round(s * 0.75)),
+          (n) => Math.max(1, Math.floor(n * 0.75)),
+        );
+      const delta = deltas.get(m.name) || 0;
+      if (delta && !(delta > 0 && tired))
+        m = scale(
+          m,
+          (s) => Math.max(5, Math.min(600, s + delta * 3)),
+          (n) => Math.max(1, Math.min(100, n + delta)),
+        );
+      return m;
+    });
+    let turns = Math.max(1, rounds - (tired ? 1 : 0));
+    const budget = minutes * 60;
+    while (budget && turns > 1 && estimate(list, turns) > budget) turns--;
+    while (budget && list.length > 1 && estimate(list, turns) > budget)
+      list = list.slice(0, -1);
+    return {
+      moves: list,
+      rounds: turns,
+      minutes: Math.ceil(estimate(list, turns) / 60),
     };
-    form.addEventListener("change", updateRecords);
-    updateRecords();
-    d.querySelector("[data-skip]")?.addEventListener("click", () => d.close());
-    form.onsubmit = (ev) => {
-      ev.preventDefault();
-      const v = new FormData(form);
-      /** @type {TrainingEntry[]} */ const entries = [];
-      list.forEach((m, i) => {
-        const raw = String(v.get("actual-" + i) || "").trim();
-        if (raw)
-          entries.push({
-            name: m.name,
-            actual: Number(raw),
-            unit: String(v.get("unit-" + i)),
-            resistance: String(v.get("resistance-" + i)),
-            feeling: String(v.get("feeling-" + i)),
-          });
-      });
-      if (!entries.length) {
-        status(d, "Renseigne au moins un total, ou choisis Passer.");
-        return;
-      }
-      const newRecords = entries
-        .filter((e) => {
-          const old = history(e.name, e.resistance, e.unit);
-          return (
-            old.length > 0 &&
-            e.actual > Math.max(...old.map((x) => x.actual)) &&
-            e.feeling !== "Douleur"
+  }
+  /** @param {string} name @param {boolean} bodyweight */
+  function alternatives(name, bodyweight) {
+    const gear = ownedGear(bodyweight),
+      group = find(name)?.group;
+    return library
+      .filter(
+        (e) =>
+          e.name !== name && e.level === "Accessible" && gear.includes(e.gear),
+      )
+      .sort((a, b) => Number(b.group === group) - Number(a.group === group))
+      .map((e) => ({ ...gentle(e), group: e.group }));
+  }
+  /** Contenu d’une fiche : animation ou repères numérotés. */
+  function guide(name, tip) {
+    const e = find(name);
+    if (initial.has(name) || !e)
+      return [
+        initial.has(name) && h("tempo-demo", { move: name }),
+        h("p", {}, tip || e?.tip.replaceAll(" / ", " ")),
+      ];
+    return [
+      h(
+        "ol",
+        { class: "steps" },
+        e.steps.map((s) => h("li", {}, s.trim())),
+      ),
+    ];
+  }
+  function openLibrary() {
+    let group = "",
+      query = "";
+    const list = h("div", { class: "card rows" }),
+      count = h("p", { class: "muted small", role: "status" });
+    const draw = () => {
+      const found = library.filter(
+        (e) =>
+          (!group || e.group === group) &&
+          (e.name + " " + e.group + " " + e.gear)
+            .toLocaleLowerCase("fr")
+            .includes(query),
+      );
+      count.textContent = UI.plural(found.length, "exercice");
+      list.replaceChildren(
+        ...found.map((e) =>
+          UI.row(
+            e.name,
+            e.gear === "Aucun" ? e.group : `${e.group} · ${e.gear}`,
+            () => {
+              const p = progression(e.name);
+              UI.sheet({
+                title: e.name,
+                body: [
+                  h(
+                    "p",
+                    { class: "muted" },
+                    [
+                      e.group,
+                      e.gear === "Aucun" ? "Sans matériel" : e.gear,
+                      e.level,
+                    ].join(" · "),
+                  ),
+                  guide(e.name),
+                  p.last !== null && h("p", { class: "note" }, p.message),
+                ],
+              });
+            },
+          ),
+        ),
+      );
+    };
+    const chips = h("div", { class: "chips" });
+    const drawChips = () =>
+      chips.replaceChildren(
+        ...["", ...new Set(library.map((e) => e.group))].map((g) =>
+          h(
+            "button",
+            {
+              type: "button",
+              class: "chip",
+              "aria-pressed": String(g === group),
+              onclick: () => ((group = g), drawChips(), draw()),
+            },
+            g || "Tous",
+          ),
+        ),
+      );
+    drawChips();
+    draw();
+    UI.sheet({
+      title: "Exercices",
+      kind: "tall",
+      body: [
+        UI.input("search", "", {
+          placeholder: "Rechercher",
+          "aria-label": "Rechercher un exercice",
+          oninput: (e) => (
+            (query = e.target.value.toLocaleLowerCase("fr")),
+            draw()
+          ),
+        }),
+        chips,
+        count,
+        list,
+      ],
+    });
+  }
+  const unitName = (unit) => (unit === "seconds" ? "s" : "rép.");
+  /** Résistances proposées : bandes du profil et repères saisis avant la v14. */
+  function resistances() {
+    const p = Core.profile();
+    return [
+      "Poids du corps",
+      ...new Set([
+        ...(p.band
+          ? Core.parseBands(p.bands).map(
+              (kg) => "Bande " + Core.bandName(String(kg)),
+            )
+          : []),
+        ...data.resistances.map(
+          (r) => r.label + (r.kgMin !== null ? ` · ${r.kgMin} kg` : ""),
+        ),
+      ]),
+    ];
+  }
+  /** Détail facultatif par exercice, après une séance. Une ligne par mouvement. */
+  function review(workout) {
+    /** @type {Map<string, any>} */ const rows = new Map();
+    for (const m of copyMoves(workout.moves)) {
+      const planned =
+        (m.seconds ||
+          (parseInt(m.dose) || 5) * (m.dose.includes("côté") ? 2 : 1)) *
+        workout.rounds;
+      const row = rows.get(m.name);
+      if (row) row.actual += planned;
+      else
+        rows.set(m.name, {
+          name: m.name,
+          actual: planned,
+          unit: m.seconds ? "seconds" : "reps",
+          resistance: "Poids du corps",
+          feeling: "Adapté",
+        });
+    }
+    const stock = resistances();
+    const s = UI.sheet({
+      title: "Détail par exercice",
+      kind: "tall",
+      body: [
+        h(
+          "p",
+          { class: "muted" },
+          "Les totaux sont préremplis avec ce qui était prévu. Corrige seulement ce qui a changé.",
+        ),
+        [...rows.values()].map((row) => {
+          const out = h("output", {}, `${row.actual} ${unitName(row.unit)}`);
+          const step = (n) => () => {
+            row.actual = Math.max(0, Math.min(3600, row.actual + n));
+            out.textContent = `${row.actual} ${unitName(row.unit)}`;
+          };
+          const by = row.unit === "seconds" ? 5 : 1;
+          const gear = find(row.name)?.gear;
+          return h(
+            "section",
+            { class: "card pad" },
+            h(
+              "div",
+              { class: "split" },
+              h("h3", {}, row.name),
+              h(
+                "div",
+                { class: "stepper" },
+                h(
+                  "button",
+                  {
+                    type: "button",
+                    "aria-label": "Moins, " + row.name,
+                    onclick: step(-by),
+                  },
+                  "−",
+                ),
+                out,
+                h(
+                  "button",
+                  {
+                    type: "button",
+                    "aria-label": "Plus, " + row.name,
+                    onclick: step(by),
+                  },
+                  "+",
+                ),
+              ),
+            ),
+            (gear === "Bande" || gear === "Haltères") &&
+              stock.length > 1 &&
+              h(
+                "select",
+                {
+                  "aria-label": "Résistance, " + row.name,
+                  onchange: (e) => (row.resistance = e.target.value),
+                },
+                stock.map((x) => h("option", {}, x)),
+              ),
+            UI.segmented(
+              "Ressenti, " + row.name,
+              feelings.map((f) => [f, f]),
+              row.feeling,
+              (v) => (row.feeling = v),
+            ),
           );
-        })
-        .map((e) => e.name);
-      const session = {
-        id: "s-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8),
-        date: new Date().toISOString(),
-        entries,
-      };
-      try {
-        persist({ ...data, sessions: [...data.sessions, session] });
-        form.innerHTML = `<div class="tr-success"><span>✓</span><h3>Tes repères sont enregistrés</h3><p>${entries.length} exercice${entries.length > 1 ? "s" : ""} renseigné${entries.length > 1 ? "s" : ""}. Chaque résistance garde sa propre comparaison.</p>${entries.map((e) => `<p><b>${esc(e.name)}</b>${newRecords.includes(e.name) ? " · Nouveau meilleur total déclaré" : ""}<br>${esc(progression(e.name).message)}</p>`).join("")}<button type="button" data-done>Terminer</button></div>`;
-        form
-          .querySelector("[data-done]")
-          ?.addEventListener("click", () => d.close());
-        status(d, "Enregistrement local effectué.");
-      } catch {
-        status(
-          d,
-          "Enregistrement impossible. Vérifie les valeurs et le stockage ; les résultats précédents sont conservés.",
-        );
-      }
-    };
+        }),
+      ],
+      footer: UI.button(
+        "Enregistrer",
+        () => {
+          const entries = [...rows.values()];
+          const records = entries.filter((e) => {
+            const old = history(e.name, e.resistance, e.unit);
+            return (
+              old.length &&
+              e.feeling !== "Douleur" &&
+              e.actual > Math.max(...old.map((x) => x.actual))
+            );
+          });
+          try {
+            persist({
+              ...data,
+              sessions: [
+                ...data.sessions,
+                {
+                  id:
+                    "s-" +
+                    Date.now() +
+                    "-" +
+                    Math.random().toString(36).slice(2, 8),
+                  date: new Date().toISOString(),
+                  entries,
+                },
+              ],
+            });
+            s.close();
+            setTimeout(
+              () =>
+                UI.toast(
+                  records.length
+                    ? "Nouveau record : " +
+                        records.map((r) => r.name).join(", ")
+                    : "Détail enregistré.",
+                ),
+              200,
+            );
+          } catch {
+            UI.toast(
+              "Enregistrement impossible. Le stockage du téléphone est plein ou bloqué.",
+            );
+          }
+        },
+        "primary",
+      ),
+    });
   }
   return {
     openLibrary,
-    prepare,
+    adapt,
+    estimate,
+    alternatives,
+    guide,
     review,
     stats,
-    demo,
+    progression,
+    gearOf: (name) => find(name)?.gear || "Aucun",
+    steps: (name) => find(name)?.steps || [],
+    animated: (name) => initial.has(name),
     exportData: () => JSON.parse(JSON.stringify(data)),
     /** Fusion additive ; une collision d’identifiants contradictoire est refusée sans mutation.
      * @param {unknown} source */ importData(source) {
