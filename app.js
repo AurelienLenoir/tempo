@@ -866,7 +866,11 @@ if (navigator.serviceWorker && location.protocol !== "file:") {
     const channel = new MessageChannel();
     channel.port1.onmessage = (event) => {
       channel.port1.close();
-      if (event.data === version) return;
+      if (event.data === version) {
+        if (info.textContent === "Installation en cours…")
+          info.textContent = "Tempo est à jour.";
+        return;
+      }
       info.textContent =
         "Une mise à jour est prête. Termine ta séance avant de recharger.";
       refreshButton.hidden = false;
