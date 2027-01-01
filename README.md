@@ -7,7 +7,7 @@ Deux séances de renforcement par semaine. Application web statique en français
 ## Les quatre onglets
 
 - **Aujourd’hui** : la prochaine séance. **Commencer** la lance telle quelle, **Adapter** tient compte de ta forme, de ton temps et de ton matériel.
-- **Planning** : le calendrier, avec tes sorties course et vélo. Une sortie intense ou une compétition allège les abdos. C’est aussi ici que tu [importes tes activités Garmin](garmin/README.md).
+- **Planning** : le calendrier, avec tes sorties course et vélo. Une sortie intense ou une compétition allège les abdos. C’est aussi ici que tu [synchronises tes sorties Garmin](garmin/README.md).
 - **Progrès** : séances de l’année, poids, tour de taille, objectifs, records, test du mois et photos.
 - **Profil** : niveau, matériel, sons, exercices et sauvegarde.
 
@@ -21,7 +21,7 @@ Quitter une séance la garde en pause sur cet appareil. La voix et le maintien d
 
 Le navigateur garde tout localement. Les sites de la même origine et les personnes utilisant le même profil de navigateur peuvent y avoir accès. Sur iPhone, Safari et l’icône installée ont des espaces séparés.
 
-Avant de changer d’appareil ou de désinstaller, utilise **Profil → Sauvegarder**, et **Progrès → Photos** pour les photos. Garde ces fichiers privés et hors du dépôt. La sauvegarde ne contient ni les photos ni une séance en pause. La restauration fusionne : les données déjà présentes sont prioritaires.
+Avant de changer d’appareil ou de désinstaller, utilise **Profil → Sauvegarder**, et **Progrès → Photos** pour les photos. Garde ces fichiers privés et hors du dépôt. La sauvegarde ne contient ni les photos ni une séance en pause. Le code d’accès au relais Garmin n’y figure pas non plus. La restauration fusionne : les données déjà présentes sont prioritaires.
 
 ## Développement
 
@@ -33,10 +33,11 @@ Aucune compilation de l’interface. Depuis la racine, lancer `python3 -m http.s
 - `tiers.js` : paliers de chaque exercice, et la règle qui les propose après deux séances faciles.
 - `motion.js` : démonstrations animées. Un squelette 3D aux os de longueur fixe, une posture et un angle de vue par exercice. Tout exercice ajouté à la bibliothèque doit y avoir la sienne.
 - `planning.js`, `progress.js`, `training.js`, `session.js` : un domaine chacun, données puis vues.
+- `garmin.js` : synchronisation avec le relais personnel `garmin/relais.mjs`. Aucune clé Garmin dans le site.
 - `app.js` : onglets, Aujourd’hui, Profil, mises à jour.
 
 Chaque publication doit incrémenter la version dans index.html (`data-version` et `?v=`) et sw.js, et ajouter tout nouveau fichier à la liste de sw.js. Ne change pas les clés localStorage ni le format JSON exporté : ils portent l’historique existant.
 
 Police Barlow Condensed sous licence SIL OFL (`barlow-LICENSE.txt`).
 
-Pour les tests hors ligne du connecteur, lancer `python3 -m unittest discover -s garmin` depuis la racine. Aucune clé requise.
+Pour les tests hors ligne, lancer `python3 -m unittest discover -s garmin` et `node --test garmin/relais.test.mjs` depuis la racine. Aucune clé requise.
