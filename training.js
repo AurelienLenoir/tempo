@@ -10,22 +10,6 @@
  */
 const Training = (() => {
   const storageKey = "tempo.2027.training.v10";
-  const initial = new Set([
-    "Dead bug",
-    "Planche",
-    "Enroulement inversé",
-    "Pont fessier",
-    "Bird dog",
-    "Planche côté gauche",
-    "Planche côté droit",
-    "Touches d’épaules",
-    "Marche sur le dos",
-    "Roue à genoux",
-    "Pont avec mini-bande",
-    "Abdos sur ballon",
-    "Planche sur les genoux",
-    "Touches à quatre pattes",
-  ]);
   /** @type {TrainingExercise[]} */
   const library = [];
   /** @param {string} name @param {string} group @param {string} gear @param {string} level @param {string} tip */
@@ -315,7 +299,6 @@ const Training = (() => {
   for (const [name, from, tip] of Tiers.extras()) {
     const base = library.find((e) => e.name === from);
     add(name, base.group, base.gear, "Confirmé", tip);
-    initial.add(name);
   }
   const feelings = ["Facile", "Adapté", "Difficile", "Douleur"];
   /** @type {TrainingData} */
@@ -620,20 +603,18 @@ const Training = (() => {
       .sort((a, b) => Number(b.group === group) - Number(a.group === group))
       .map((e) => ({ ...gentle(e), group: e.group }));
   }
-  /** Contenu d’une fiche : animation ou repères numérotés. */
+  /** Contenu d’une fiche : animation, puis consigne du jour ou repères numérotés. */
   function guide(name, tip) {
-    const e = find(name);
-    if (initial.has(name) || !e)
-      return [
-        initial.has(name) && h("tempo-demo", { move: name }),
-        h("p", {}, tip || e?.tip.replaceAll(" / ", " ")),
-      ];
+    const steps = find(name)?.steps || [];
     return [
-      h(
-        "ol",
-        { class: "steps" },
-        e.steps.map((s) => h("li", {}, s.trim())),
-      ),
+      Motion.has(name) && h("tempo-demo", { move: name }),
+      tip || steps.length < 2
+        ? h("p", {}, tip || steps[0])
+        : h(
+            "ol",
+            { class: "steps" },
+            steps.map((s) => h("li", {}, s.trim())),
+          ),
     ];
   }
   function openLibrary() {
@@ -896,8 +877,7 @@ const Training = (() => {
     stats,
     progression,
     gearOf: (name) => find(name)?.gear || "Aucun",
-    steps: (name) => find(name)?.steps || [],
-    animated: (name) => initial.has(name),
+    animated: (name) => Motion.has(name),
     exportData: () => JSON.parse(JSON.stringify(data)),
     /** Fusion additive ; une collision d’identifiants contradictoire est refusée sans mutation.
      * @param {unknown} source */ importData(source) {

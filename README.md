@@ -30,6 +30,7 @@ Aucune compilation de l’interface. Depuis la racine, lancer `python3 -m http.s
 - `ui.js` : création de nœuds, feuilles, champs. Toute navigation secondaire passe par `UI.sheet`.
 - `core.js` : données, règles du programme, sauvegarde. Aucun affichage.
 - `tiers.js` : paliers de chaque exercice, et la règle qui les propose après deux séances faciles.
+- `motion.js` : démonstrations animées. Un squelette 3D aux os de longueur fixe, une posture et un angle de vue par exercice. Tout exercice ajouté à la bibliothèque doit y avoir la sienne.
 - `planning.js`, `progress.js`, `training.js`, `session.js` : un domaine chacun, données puis vues.
 - `app.js` : onglets, Aujourd’hui, Profil, mises à jour.
 

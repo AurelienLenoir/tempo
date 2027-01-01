@@ -1073,9 +1073,6 @@ tempo-demo canvas {
   height: 100%;
   object-fit: contain;
 }
-.stage .steps {
-  font-size: 18px;
-}
 .stage .slashes {
   gap: 14px;
 }
