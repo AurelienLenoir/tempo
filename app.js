@@ -30,6 +30,12 @@ const App = (() => {
     );
     if (focus === null) main.focus({ preventScroll: true });
   }
+  /** Redessine les écrans qui montrent le calendrier, jamais sous une feuille ouverte. */
+  function refreshCalendar() {
+    if (document.querySelector("dialog[open]"))
+      return void setTimeout(refreshCalendar, 1000);
+    if (tab === "today" || tab === "plan") refresh();
+  }
   function go(next) {
     tab = next;
     refresh();
@@ -983,7 +989,7 @@ const App = (() => {
     )
       refresh();
   });
-  return { refresh, go, openSession, finish };
+  return { refresh, refreshCalendar, go, openSession, finish };
 })();
 
 const Updates = (() => {
@@ -1050,3 +1056,4 @@ const Updates = (() => {
 // Demande au navigateur de ne pas effacer les données locales.
 navigator.storage?.persist?.().catch(() => {});
 App.refresh();
+Garmin.start();

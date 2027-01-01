@@ -1,7 +1,7 @@
 const worker = /** @type {ServiceWorkerGlobalScope} */ (
   /** @type {unknown} */ (self)
 );
-const release = "18";
+const release = "19";
 const key = "tempo27-v" + release;
 const files = [
   "index.html",
@@ -11,6 +11,7 @@ const files = [
   "ui.js",
   "names.js",
   "planning.js",
+  "garmin.js",
   "progress.js",
   "tiers.js",
   "training.js",

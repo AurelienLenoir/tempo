@@ -1,0 +1,6 @@
+# Aucun secret ici : voir README.md.
+name = "tempo-garmin"
+main = "relais.mjs"
+compatibility_date = "2026-12-01"
+workers_dev = true
+preview_urls = false

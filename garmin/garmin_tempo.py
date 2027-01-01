@@ -342,7 +342,7 @@ def main(argv: list[str] | None = None) -> int:
         write_export(output, activities)
         print(f"{len(activities)} activité(s) exportée(s) : {output.resolve()}")
         print(
-            "Transfère ce JSON dans Fichiers puis importe-le dans Tempo → Planning → Importer mes sorties."
+            "Transfère ce JSON dans Fichiers puis importe-le dans Tempo → Planning → Importer un fichier."
         )
         print("Effort importé : 3/10 par défaut, à ajuster dans Tempo.")
         return 0

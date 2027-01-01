@@ -247,40 +247,43 @@ const Planning = (() => {
     if (row.some((x) => x.trim())) rows.push(row);
     return rows;
   }
+  /** Format commun au fichier du Mac et au relais. @param {any} payload @returns {Array<Partial<Entry>>} */
+  function readGarmin(payload) {
+    if (
+      payload?.garminTempo !== 1 ||
+      !Array.isArray(payload.activities) ||
+      payload.activities.length > 3000
+    )
+      throw Error(
+        "Choisis l’export Garmin du Mac. Pour restaurer Tempo, utilise Profil.",
+      );
+    return payload.activities.map((a) => {
+      if (
+        !a ||
+        typeof a.id !== "string" ||
+        !/^garmin_[0-9]{1,30}$/.test(a.id) ||
+        !validDate(a.date) ||
+        !["bike", "run", "strength", "other"].includes(a.sport) ||
+        !number(a.minutes, 0, 10080) ||
+        !number(a.distanceKm, 0, 5000)
+      )
+        throw Error("Activité Garmin invalide. Vérifie le fichier.");
+      return {
+        id: a.id,
+        date: a.date,
+        title: sports[a.sport] + " Garmin",
+        sport: a.sport,
+        minutes: a.minutes,
+        distanceKm: a.distanceKm,
+        intensity: 3,
+        source: "Garmin",
+      };
+    });
+  }
   /** @param {string} raw @param {string} name @returns {Array<Partial<Entry>>} */
   function parseFile(raw, name) {
     if (/\.json$/i.test(name)) {
-      const payload = JSON.parse(raw);
-      if (
-        payload?.garminTempo !== 1 ||
-        !Array.isArray(payload.activities) ||
-        payload.activities.length > 3000
-      )
-        throw Error(
-          "Choisis l’export Garmin du Mac. Pour restaurer Tempo, utilise Profil.",
-        );
-      return payload.activities.map((a) => {
-        if (
-          !a ||
-          typeof a.id !== "string" ||
-          !/^garmin_[0-9]{1,30}$/.test(a.id) ||
-          !validDate(a.date) ||
-          !["bike", "run", "strength", "other"].includes(a.sport) ||
-          !number(a.minutes, 0, 10080) ||
-          !number(a.distanceKm, 0, 5000)
-        )
-          throw Error("Activité Garmin invalide. Vérifie le fichier.");
-        return {
-          id: a.id,
-          date: a.date,
-          title: sports[a.sport] + " Garmin",
-          sport: a.sport,
-          minutes: a.minutes,
-          distanceKm: a.distanceKm,
-          intensity: 3,
-          source: "Garmin",
-        };
-      });
+      return readGarmin(JSON.parse(raw));
     }
     if (/\.csv$/i.test(name)) {
       const rows = csvRows(raw.replace(/^\uFEFF/, ""));
@@ -504,8 +507,40 @@ const Planning = (() => {
         seen.add(key);
       }
     }
-    save();
-    return { added, duplicates: staged.length - added };
+    const saved = save();
+    return { added, duplicates: staged.length - added, saved };
+  }
+  /** Même sortie, déjà saisie à la main ou importée d’un autre fichier. */
+  function isTwin(e, a) {
+    if (
+      e.id.startsWith("garmin_") ||
+      e.kind !== "activity" ||
+      e.date !== a.date ||
+      // Une trace GPX n’indique pas le sport.
+      (e.sport !== a.sport && e.source !== "GPX")
+    )
+      return false;
+    return e.distanceKm > 0 && a.distanceKm > 0
+      ? Math.abs(e.distanceKm - a.distanceKm) <=
+          Math.max(0.2, a.distanceKm * 0.05)
+      : Math.abs(e.minutes - a.minutes) <= Math.max(2, a.minutes * 0.1);
+  }
+  /** Ajoute les sorties du relais. Rend les identifiants reconnus sous une autre forme.
+      @param {unknown} payload @param {Set<string>} ignored */
+  function syncGarmin(payload, ignored) {
+    const known = new Set(state.events.map((e) => e.id)),
+      used = new Set(),
+      twins = [];
+    const fresh = readGarmin(payload).filter((a) => {
+      if (known.has(a.id) || ignored.has(a.id)) return false;
+      const twin = state.events.find((e) => !used.has(e.id) && isTwin(e, a));
+      if (!twin) return true;
+      used.add(twin.id);
+      twins.push(a.id);
+      return false;
+    });
+    const { added, saved } = importActivities(fresh);
+    return { added, saved, twins };
   }
   function exportIcs() {
     const esc = (s) =>
@@ -718,7 +753,10 @@ const Planning = (() => {
         UI.row("Programme course ou vélo", "24 sorties sur 8 semaines", () =>
           program(redraw),
         ),
-        UI.row("Importer mes sorties", "Garmin, Strava, GPX ou TCX", () =>
+        UI.row("Synchroniser Garmin", Garmin.status(), () =>
+          Garmin.open(redraw),
+        ),
+        UI.row("Importer un fichier", "Garmin, Strava, GPX ou TCX", () =>
           importer(redraw),
         ),
         UI.row(
@@ -760,6 +798,7 @@ const Planning = (() => {
       const before = state.events;
       state.events = before.filter((e) => e.id !== entry?.id);
       if (!save()) state.events = before;
+      else if (entry?.id.startsWith("garmin_")) Garmin.ignore([entry.id]);
       s.close();
       done();
     };
@@ -1013,7 +1052,7 @@ const Planning = (() => {
       picker.value = "";
     };
     UI.sheet({
-      title: "Importer mes sorties",
+      title: "Importer un fichier",
       body: [
         UI.field(
           "Choisis un fichier",
@@ -1047,6 +1086,7 @@ const Planning = (() => {
     advice,
     importer,
     importActivities,
+    syncGarmin,
     exportData,
     importData,
     show: (day) => ((selected = day), (month = day.slice(0, 7))),
