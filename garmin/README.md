@@ -5,7 +5,7 @@ Ce connecteur personnel utilise **l’API officielle Garmin Connect Personal API
 1. Installe Python 3.9 ou plus récent depuis [python.org](https://www.python.org/downloads/macos/) si `python3 --version` ne fonctionne pas. Aucun package Python à installer.
 2. Dans ton compte Garmin Connect, ouvre [Clé API personnelle](https://connect.garmin.com/app/settings/personalApiToken). Crée une clé personnelle et conserve-la dans ton gestionnaire de mots de passe. Garmin la montre une seule fois.
 3. Double-clique sur `Lancer-Garmin-Tempo.command`. Saisis les dates puis colle la clé dans Terminal. La saisie est masquée. Si macOS bloque le lanceur, ouvre Terminal dans ce dossier et lance `python3 garmin_tempo.py`.
-4. Le JSON `garmin-tempo-AAAA-MM-JJ-AAAA-MM-JJ.json` apparaît à côté du script. Transfère-le sur ton téléphone par AirDrop ou Fichiers, puis dans Tempo, ouvre Suivi → Importer depuis Garmin et choisis le fichier Garmin.
+4. Le JSON `garmin-tempo-AAAA-MM-JJ-AAAA-MM-JJ.json` apparaît à côté du script. Transfère-le sur ton téléphone par AirDrop ou Fichiers, puis dans Tempo, ouvre Planning → Importer mes sorties et choisis le fichier Garmin.
 
 Le lancement en Terminal permet de préciser les dates et le fichier de sortie :
 
