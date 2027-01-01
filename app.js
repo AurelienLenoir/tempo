@@ -698,8 +698,8 @@ function render() {
  <section><h3>Choisir une semaine</h3><br><select onchange="go(0,+this.value)">${Array.from({ length: 52 }, (_, i) => `<option value="${i}" ${w === i ? "selected" : ""}>S${i + 1} · ${fmt(date(i * 7))} ${plan(i).light ? "· Allégée" : ""}</option>`).join("")}</select><p>Dans chaque bloc, les semaines 4, 8, 12 et 13 sont allégées pour récupérer et faire le bilan. Si deux répétitions de plus semblent impossibles, reprends la dose précédente. En semaine de compétition, retire un tour ou repose-toi. Ne double pas une séance manquée.</p></section>
  <section><h3>Pour des abdos plus visibles</h3><p>Ces exercices renforcent le tronc. Ils ne permettent pas de choisir où tu perds du gras. Conserve tes sorties, complète si possible par du renforcement du corps entier et veille à la récupération. Privilégie des repas équilibrés et suffisamment d’énergie pour tes sorties longues.</p><p>Chaque mois, compare ta technique, ton aisance et, si tu le souhaites, ton tour de taille dans les mêmes conditions.</p><a href="https://pubmed.ncbi.nlm.nih.gov/21804427/">Étude sur les exercices abdominaux</a></section>`;
   if (tab === 2)
-    main.innerHTML = `<div class="row"><h2>Mon suivi</h2><button class="primary" onclick="go(4)">Bilan mensuel</button></div><section><h2>${n} / 104 séances</h2><progress max="104" value="${n}"></progress><p>${n ? "Historique par date de réalisation" : "Valide ta première séance pour la retrouver ici."}</p></section>
- <section><h3>Mes données</h3><p>L’export contient tes mesures mensuelles, tes ressentis, les dates et les réglages des séances réalisées. Le profil est inclus dans la sauvegarde. Un profil déjà présent est conservé à l’import. Les visiteurs ont leur propre historique. Sur un appareil partagé, toute personne utilisant le même navigateur peut voir tes données. Le JSON est un fichier lisible sans mot de passe. Ne le dépose pas sur GitHub. Exporte régulièrement une copie privée, notamment avant de changer de téléphone ou de vider les données du site. L’import ajoute les séances manquantes et garde les dates déjà présentes.</p><div class="actions"><button class="primary" onclick="downloadLog()">Exporter JSON</button><label class="btn">Importer JSON<input hidden type="file" accept=".json,application/json" onchange="restore(this)"></label></div><small id="offline"></small></section>
+    main.innerHTML = `<div class="row"><h2>Mon suivi</h2><button class="primary" onclick="go(4)">Bilan mensuel</button></div><section><h2>Ta progression</h2><p>Courbes, mesures, objectifs, tests et photos</p><button class="primary" onclick="Progress.open({log,measures,stats:Training.stats()})">Ouvrir le tableau de bord</button></section><section><h2>${n} / 104 séances</h2><progress max="104" value="${n}"></progress><p>${n ? "Historique par date de réalisation" : "Valide ta première séance pour la retrouver ici."}</p></section>
+ <section><h3>Mes données</h3><p>L’export contient tes mesures mensuelles, tes ressentis, les dates et les réglages des séances réalisées. Le profil, les objectifs, les tests et les repères par exercice sont inclus. Sauvegarde les photos séparément depuis le journal. Un profil déjà présent est conservé à l’import. Les visiteurs ont leur propre historique. Sur un appareil partagé, toute personne utilisant le même navigateur peut voir tes données. Le JSON est un fichier lisible sans mot de passe. Ne le dépose pas sur GitHub. Exporte régulièrement une copie privée, notamment avant de changer de téléphone ou de vider les données du site. L’import ajoute les séances manquantes et garde les dates déjà présentes.</p><div class="actions"><button class="primary" onclick="downloadLog()">Exporter JSON</button><label class="btn">Importer JSON<input hidden type="file" accept=".json,application/json" onchange="restore(this)"></label></div><small id="offline"></small></section>
  ${Object.entries(log)
    .sort((a, b) => b[1].localeCompare(a[1]))
    .map(([k, v]) => {
@@ -824,6 +824,7 @@ function downloadLog() {
           tempo2027: log,
           plans: historyPlans,
           training: Training.exportData(),
+          progress: Progress.exportData(),
           measures,
           profile,
         }),
@@ -846,6 +847,7 @@ async function restore(input) {
     for (const [m, row] of Object.entries(measures))
       next[m] = { ...next[m], ...row };
     if (file.training) Training.importData(file.training);
+    if (file.progress) Progress.importData(file.progress);
     localStorage.setItem(key + ".months", JSON.stringify(next));
     measures = next;
     if (restoredProfile && !profile) {
