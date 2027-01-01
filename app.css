@@ -901,6 +901,28 @@ main > .small {
 .choices [aria-checked="true"] {
   border-color: var(--accent);
 }
+.rate {
+  display: grid;
+  gap: 8px;
+}
+.tier {
+  display: grid;
+  gap: 8px;
+}
+.tier p:has(.slashes) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.tier .actions:empty,
+.tier p:empty {
+  display: none;
+}
+.celebrate .tier {
+  width: 100%;
+  text-align: left;
+  font-size: 17px;
+}
 .celebrate {
   display: grid;
   justify-items: center;
@@ -1111,6 +1133,10 @@ tempo-demo canvas {
   min-height: 23px;
   color: var(--muted);
 }
+.player .rate [aria-checked="true"] {
+  background: var(--ink);
+  color: #14181b;
+}
 .player footer {
   display: flex;
   align-items: center;
@@ -1143,7 +1169,7 @@ tempo-demo canvas {
 @media (orientation: landscape) and (max-height: 540px) {
   .player[open] {
     grid-template-columns: 1fr 1fr;
-    grid-template-rows: auto auto 1fr auto auto auto;
+    grid-template-rows: auto auto 1fr auto auto auto auto;
     column-gap: 28px;
     padding-left: calc(env(safe-area-inset-left, 0px) + 20px);
     padding-right: calc(env(safe-area-inset-right, 0px) + 20px);
@@ -1153,7 +1179,16 @@ tempo-demo canvas {
     grid-column: 1 / -1;
   }
   .stage {
-    grid-row: 3 / 7;
+    grid-row: 3 / 8;
+  }
+  .player:has(.rate) .cue h2 {
+    display: none;
+  }
+  .player:has(.rate) .clock b {
+    font-size: 60px;
+  }
+  .player .rate p {
+    font-size: 15px;
   }
   .upcoming {
     display: none;

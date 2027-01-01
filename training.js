@@ -312,6 +312,11 @@ const Training = (() => {
     "Accessible",
     "Debout ou assis, tiens une charge légère et confortable, bras le long du corps. / Plie les coudes sans balancer le buste ni lever les épaules. / Redescends avec contrôle et respire.",
   );
+  for (const [name, from, tip] of Tiers.extras()) {
+    const base = library.find((e) => e.name === from);
+    add(name, base.group, base.gear, "Confirmé", tip);
+    initial.add(name);
+  }
   const feelings = ["Facile", "Adapté", "Difficile", "Douleur"];
   /** @type {TrainingData} */
   let data = { version: 10, resistances: [], sessions: [] };
@@ -421,9 +426,10 @@ const Training = (() => {
   }
   /** @param {string} name */
   const find = (name) => library.find((e) => e.name === name);
-  /** @param {string} name @param {string=} resistance @param {string=} unit */
-  function history(name, resistance, unit) {
+  /** @param {string} name @param {string=} resistance @param {string=} unit @param {string=} except */
+  function history(name, resistance, unit, except) {
     return data.sessions
+      .filter((s) => s.id !== except)
       .flatMap((s) =>
         s.entries
           .filter(
@@ -598,6 +604,7 @@ const Training = (() => {
     return {
       moves: list,
       rounds: turns,
+      tired,
       minutes: Math.ceil(estimate(list, turns) / 60),
     };
   }
@@ -725,25 +732,54 @@ const Training = (() => {
       ]),
     ];
   }
-  /** Détail facultatif par exercice, après une séance. Une ligne par mouvement. */
-  function review(workout) {
+  /** Une ligne par mouvement, totaux préremplis avec ce qui était prévu. */
+  function planned(workout) {
     /** @type {Map<string, any>} */ const rows = new Map();
     for (const m of copyMoves(workout.moves)) {
-      const planned =
+      const total =
         (m.seconds ||
           (parseInt(m.dose) || 5) * (m.dose.includes("côté") ? 2 : 1)) *
         workout.rounds;
       const row = rows.get(m.name);
-      if (row) row.actual += planned;
+      if (row) row.actual += total;
       else
         rows.set(m.name, {
           name: m.name,
-          actual: planned,
+          actual: total,
           unit: m.seconds ? "seconds" : "reps",
           resistance: "Poids du corps",
-          feeling: "Adapté",
+          feeling: workout.ratings?.[m.name] || "Adapté",
         });
     }
+    return [...rows.values()];
+  }
+  /** Enregistre le détail d’une séance et renvoie son identifiant. replaces : saisie corrigée. */
+  function addSession(entries, replaces) {
+    const id = "s-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8);
+    persist({
+      ...data,
+      sessions: [
+        ...data.sessions.filter((s) => s.id !== replaces),
+        { id, date: new Date().toISOString(), entries },
+      ],
+    });
+    return id;
+  }
+  /** Garde les notes données pendant les repos. Renvoie l’identifiant, ou undefined. */
+  function saveRatings(workout) {
+    const entries = planned(workout).filter((r) => workout.ratings?.[r.name]);
+    if (!entries.length) return;
+    try {
+      return addSession(entries);
+    } catch {
+      UI.toast(
+        "Tes notes par exercice n’ont pas pu être enregistrées. Le stockage est plein ou bloqué.",
+      );
+    }
+  }
+  /** Détail facultatif par exercice, après une séance. replaces : notes déjà enregistrées. */
+  function review(workout, replaces, onsave) {
+    const rows = planned(workout);
     const stock = resistances();
     const s = UI.sheet({
       title: "Détail par exercice",
@@ -754,7 +790,7 @@ const Training = (() => {
           { class: "muted" },
           "Les totaux sont préremplis avec ce qui était prévu. Corrige seulement ce qui a changé.",
         ),
-        [...rows.values()].map((row) => {
+        rows.map((row) => {
           const out = h("output", {}, `${row.actual} ${unitName(row.unit)}`);
           const step = (n) => () => {
             row.actual = Math.max(0, Math.min(3600, row.actual + n));
@@ -815,9 +851,9 @@ const Training = (() => {
       footer: UI.button(
         "Enregistrer",
         () => {
-          const entries = [...rows.values()];
+          const entries = rows;
           const records = entries.filter((e) => {
-            const old = history(e.name, e.resistance, e.unit);
+            const old = history(e.name, e.resistance, e.unit, replaces);
             return (
               old.length &&
               e.feeling !== "Douleur" &&
@@ -825,21 +861,8 @@ const Training = (() => {
             );
           });
           try {
-            persist({
-              ...data,
-              sessions: [
-                ...data.sessions,
-                {
-                  id:
-                    "s-" +
-                    Date.now() +
-                    "-" +
-                    Math.random().toString(36).slice(2, 8),
-                  date: new Date().toISOString(),
-                  entries,
-                },
-              ],
-            });
+            addSession(entries, replaces);
+            onsave?.(Object.fromEntries(rows.map((r) => [r.name, r.feeling])));
             s.close();
             setTimeout(
               () =>
@@ -868,6 +891,8 @@ const Training = (() => {
     alternatives,
     guide,
     review,
+    saveRatings,
+    tip: (name) => find(name).tip.replaceAll(" / ", " "),
     stats,
     progression,
     gearOf: (name) => find(name)?.gear || "Aucun",

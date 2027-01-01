@@ -335,7 +335,9 @@ const App = (() => {
                 !done &&
                   p.last !== null &&
                   p.trend !== "maintain" &&
+                  !(p.trend === "increase" && Tiers.info(m.name)?.harder) &&
                   h("p", { class: "note" }, p.message),
+                !done && tier(m),
                 !done &&
                   h(
                     "div",
@@ -352,9 +354,54 @@ const App = (() => {
         `${UI.plural(plan.rounds, "tour")}, 30 s de repos entre les exercices` +
         (plan.rounds > 1 ? " et 1 min entre les tours" : "");
     }
+    /** Palier en cours, et les changements possibles. */
+    function tier(m) {
+      const t = Tiers.info(m.name);
+      if (!t) return null;
+      const change = (by) => () => {
+        if (!Tiers.move(t.id, by)) return;
+        const fresh = Core.workout(week, a).moves;
+        moves = moves.map((x, j) =>
+          Tiers.idOf(x.name) === t.id ? fresh[j] : x,
+        );
+        draw();
+      };
+      return h(
+        "div",
+        { class: "tier" },
+        h(
+          "p",
+          {},
+          UI.slashes(
+            Array.from({ length: t.size }, (_, n) => (n < t.rank ? "on" : "")),
+          ),
+          h("b", {}, `Palier ${t.rank} sur ${t.size}`),
+        ),
+        t.harder &&
+          h(
+            "p",
+            { class: "muted small" },
+            `Ensuite : ${t.harder}. ` +
+              (t.ready > 0
+                ? "Tu peux y aller."
+                : `Proposé après deux séances faciles (${t.easy} sur 2).`),
+          ),
+        h(
+          "div",
+          { class: "actions" },
+          t.ready > 0 &&
+            UI.button("Passer au palier suivant", change(1), "small primary"),
+          t.easier && UI.button("Palier précédent", change(-1), "small"),
+        ),
+      );
+    }
     function suggestion(m, p) {
       const delta = p.trend === "increase" ? 1 : p.trend === "reduce" ? -1 : 0;
-      if (!delta || (delta > 0 && options.tired)) return null;
+      if (
+        !delta ||
+        (delta > 0 && (options.tired || Tiers.info(m.name)?.harder))
+      )
+        return null;
       const active = options.deltas.has(m.name),
         step = m.seconds ? "3 s" : "1 répétition";
       return UI.button(
@@ -465,6 +512,41 @@ const App = (() => {
       footer: foot(),
     });
   }
+  /** Changements de palier à proposer pour les exercices qui viennent d’être notés. */
+  function proposals(completed) {
+    const seen = new Map();
+    for (const name of Object.keys(completed.ratings || {})) {
+      const t = Tiers.info(name);
+      if (t?.ready) seen.set(t.id, t);
+    }
+    return [...seen.values()].map((t) => {
+      const up = t.ready > 0,
+        answer = h("p", { class: "muted small", role: "status" });
+      const accept = UI.button(
+        up ? "Passer au palier suivant" : "Revenir à cette version",
+        () => {
+          if (!Tiers.move(t.id, t.ready)) return;
+          answer.textContent = "C’est noté pour la prochaine séance.";
+          accept.remove();
+        },
+        "small",
+      );
+      return h(
+        "section",
+        { class: "card pad tier" },
+        h("b", {}, up ? t.harder : t.easier),
+        h(
+          "p",
+          { class: "muted small" },
+          up
+            ? `Deux séances faciles sur « ${t.title} ». Cette version est plus dure, avec moins de volume.`
+            : `« ${t.title} » reste difficile. Cette version est plus douce.`,
+        ),
+        accept,
+        answer,
+      );
+    });
+  }
   /** Fin de séance, ou saisie après coup. */
   function finish(week, a, completed = null) {
     const id = Core.sessionId(week, a),
@@ -508,6 +590,9 @@ const App = (() => {
         ),
       );
     draw();
+    // Le dernier exercice n’est suivi d’aucun repos : il se note ici.
+    const last = completed?.moves.at(-1).name,
+      unrated = last && !completed.ratings?.[last] && last;
     const s = UI.sheet({
       title: completed ? "Séance terminée" : done ? "Ressenti" : "Séance faite",
       body: [
@@ -517,6 +602,13 @@ const App = (() => {
           `Comment c’était, ${Core.TITLES[a].toLowerCase()} ?`,
         ),
         choices,
+        unrated &&
+          h(
+            "div",
+            { class: "rate" },
+            h("p", {}, h("b", {}, unrated), ", c’était comment ?"),
+            Session.rate(completed, unrated),
+          ),
         UI.field("Date", date),
       ],
       footer: [
@@ -533,7 +625,11 @@ const App = (() => {
               s.close();
               return;
             }
-            const total = Object.keys(Core.state.log).length;
+            const total = Object.keys(Core.state.log).length,
+              before = Tiers.snapshot(),
+              light = completed.light ?? true;
+            const notes = Training.saveRatings(completed);
+            Tiers.record(completed.ratings || {}, light);
             s.set(
               h(
                 "div",
@@ -547,12 +643,18 @@ const App = (() => {
                     ? "Ta semaine est validée. Place à la récupération."
                     : "Laisse au moins un jour complet avant la prochaine.",
                 ),
+                proposals(completed),
               ),
               [
                 UI.button("Terminer", () => s.close(), "primary"),
                 UI.button(
                   "Noter le détail par exercice",
-                  () => (s.close(), Training.review(completed)),
+                  () => (
+                    s.close(),
+                    Training.review(completed, notes, (ratings) =>
+                      Tiers.record(ratings, light, before),
+                    )
+                  ),
                 ),
               ],
               "C’est enregistré",

@@ -2,7 +2,10 @@
 class TempoDemo extends HTMLElement {
   connectedCallback() {
     if (this.firstChild) return;
-    const name = this.getAttribute("move"),
+    const move = this.getAttribute("move"),
+      // « Planche, un pied levé » : l’exercice, puis sa variante.
+      name = move.split(", ")[0],
+      pause = move.includes("pause"),
       still = this.hasAttribute("still");
     const hold = name.startsWith("Planche");
     const alternating =
@@ -12,7 +15,7 @@ class TempoDemo extends HTMLElement {
       width: 960,
       height: 522,
       role: "img",
-      "aria-label": "Démonstration : " + name,
+      "aria-label": "Démonstration : " + move,
     });
     this.append(canvas);
     const ctx = canvas.getContext("2d");
@@ -28,12 +31,13 @@ class TempoDemo extends HTMLElement {
       const u =
         (1 -
           Math.cos(
-            Math.PI * Math.min(1, Math.min(f, 1 - f) * (hold ? 7 : 2.6)),
+            Math.PI *
+              Math.min(1, Math.min(f, 1 - f) * (hold ? 7 : pause ? 4.5 : 2.6)),
           )) /
         2;
       const css = getComputedStyle(this),
         color = (k) => css.getPropertyValue(k).trim();
-      drawPose(ctx, name, u, alternating && Math.floor(t) % 2, {
+      drawPose(ctx, move, u, alternating && Math.floor(t) % 2, {
         near: color("--fig-near"),
         far: color("--fig-far"),
         torso: color("--fig-torso"),
@@ -63,7 +67,11 @@ class TempoDemo extends HTMLElement {
 }
 customElements.define("tempo-demo", TempoDemo);
 /** Silhouette : membres proches, membres éloignés et torse, sans autre détail. */
-function drawPose(ctx, name, u, swap, { near, far, torso, floor }) {
+function drawPose(ctx, move, u, swap, { near, far, torso, floor }) {
+  const [name, variant = ""] = move.split(", ");
+  const blend = (a, b) => a + (b - a) * u;
+  // Au premier palier, la roue avance peu.
+  if (move === "Roue à genoux") u *= 0.55;
   const add = (a, x, y) => [a[0] + x, a[1] + y];
   const polar = (a, l, t) => add(a, l * Math.cos(t), l * Math.sin(t));
   const mix = (a, b, t) => [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
@@ -152,10 +160,16 @@ function drawPose(ctx, name, u, swap, { near, far, torso, floor }) {
         foot = [255 + off, 142];
         toe = [-9, 6];
       }
-      const a = active ? u : 0;
+      const a = active ? u : 0,
+        tuck = variant.startsWith("coude");
+      if (tuck && !active) {
+        knee = polar(h, 50, blend(2.25, 0));
+        foot = polar(knee, 45, blend(0.3, 0));
+      }
       hand = dog
         ? polar(s, 54, 1.57 + a * 1.82)
         : mix(add(s, off, tap ? 68 : 54), add(s, 5, 6), a);
+      if (tuck && active) hand = mix([126, 136], polar(s, 54, 3.39), u);
       elbow = dog ? mix(s, hand, 0.5) : bend(s, hand, tap ? 34 : 27, -1);
     } else if (wheel) {
       knee = [206, 144];
@@ -173,6 +187,15 @@ function drawPose(ctx, name, u, swap, { near, far, torso, floor }) {
       }
       elbow = [91, 146];
       hand = [56, 146];
+      if (variant === "coudes avancés") {
+        elbow = [70, 146];
+        hand = [36, 146];
+      }
+      if (i && /levée?$/.test(variant)) {
+        const lift = (side ? 1.5 : 1) * u;
+        knee = add(knee, 0, -11 * lift);
+        foot = add(foot, 0, -24 * lift);
+      }
       if (side && i) {
         elbow = add(s, 29, -13);
         hand = add(h, -13, -7);
@@ -188,10 +211,26 @@ function drawPose(ctx, name, u, swap, { near, far, torso, floor }) {
       knee = polar(h, 49, -1.57 - 0.56 * u);
       foot = polar(knee, 50, -0.56 * u);
       toe = [7, -7];
+      if (variant === "jambes allongées") {
+        knee = polar(h, 49, blend(-0.3, -2.13));
+        foot = polar(knee, 50, blend(-0.3, -0.56));
+      }
     } else {
       foot = [(bridge ? 222 : 242) + off, 146];
       if (!bridge && active) foot = mix(foot, [225, 88], u);
       knee = bend(h, foot, 48, 1);
+      if (bridge && i && variant.startsWith("une jambe")) {
+        knee = polar(h, 48, -0.45);
+        foot = polar(knee, 47, -0.45);
+        toe = [4, -11];
+      }
+      if (name === "Marche sur le dos" && variant) {
+        const r = active ? u : 0,
+          straight = variant === "jambe tendue";
+        knee = polar(h, 49, -1.57 + (straight ? 1.41 : 0.75) * r);
+        foot = polar(knee, 50, (straight ? 0.1 : 0.95) * r);
+        toe = straight ? [3, -11] : [12, -4];
+      }
     }
     arms.push([elbow, hand]);
     legs.push([knee, foot, add(foot, ...toe)]);
