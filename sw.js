@@ -1,7 +1,7 @@
 const worker = /** @type {ServiceWorkerGlobalScope} */ (
   /** @type {unknown} */ (self)
 );
-const key = "tempo27-v5";
+const key = "tempo27-v6";
 worker.oninstall = (e) =>
   e.waitUntil(
     caches

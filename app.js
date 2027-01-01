@@ -136,6 +136,32 @@ const numeric = {
   run: ["Course (km / semaine)", 0, 500, 0.1],
   bike: ["Sorties vélo / semaine", 0, 40, 1],
 };
+// Les champs number interprètent la virgule différemment selon le navigateur.
+function decimalField(name, value, min, max) {
+  return `<input type="text" inputmode="decimal" data-min="${min}" data-max="${max}" name="${name}" placeholder="${min === 0.1 ? "Ex. 72,5" : "Facultatif"}" value="${String(value).replace(".", ",")}">`;
+}
+function decimalData(form) {
+  const values = new FormData(form);
+  for (const field of form.querySelectorAll('input[inputmode="decimal"]')) {
+    values.set(field.name, field.value.trim().replace(",", "."));
+  }
+  return values;
+}
+main.addEventListener("input", (event) => {
+  const field = event.target;
+  if (!(field instanceof HTMLInputElement) || field.inputMode !== "decimal")
+    return;
+  const text = field.value.trim(),
+    value = Number(text.replace(",", "."));
+  const min = Number(field.dataset.min),
+    max = Number(field.dataset.max);
+  field.setCustomValidity(
+    !text ||
+      (/^[0-9]+(?:[.,][0-9])?$/.test(text) && value >= min && value <= max)
+      ? ""
+      : `Saisis un nombre entre ${min.toLocaleString("fr-FR")} et ${max} avec une décimale au maximum (virgule ou point).`,
+  );
+});
 function weights(raw) {
   if (typeof raw !== "string" || raw.length > 150) throw Error();
   if (!raw.trim()) return [];
@@ -296,7 +322,7 @@ function report() {
  <section class="score"><small>Assiduité</small><h2>${entries.length} ${entries.length === 1 ? "séance réalisée" : "séances réalisées"}</h2><progress max="${scheduled}" value="${entries.length}"></progress>${scheduled} prévues au calendrier · ${rated} avis</section>
  <section><h3>Ressenti</h3>${feelings.map((f, i) => `<div class="bar"><span>${f}</span><progress max="${rated || 1}" value="${counts[i]}"></progress><b>${counts[i]}</b></div>`).join("")}${rated < entries.length ? "<p>Sans avis · " + (entries.length - rated) + "</p>" : ""}</section>
  <section><h3>Mesures du mois</h3>${metric("kg", "Poids")}${metric("cm", "Tour de taille")}
- ${future ? "<p>Saisie disponible en " + monthName(month) + ".</p>" : `<form id="measure"><p>Une valeur par mois, idéalement dans les mêmes conditions. Tu peux renseigner une seule mesure.</p><div class="fields">${["kg", "cm"].map((name, i) => `<label>${i ? "Tour de taille (cm)" : "Poids (kg)"}<input type="number" step="0.1" inputmode="decimal" min="0.1" max="500" name="${name}" placeholder="—" value="${measures[month]?.[name] ?? ""}"></label>`).join("")}</div><button class="primary">Enregistrer les mesures</button><p role="status" id="status"></p></form>`}</section>`;
+ ${future ? "<p>Saisie disponible en " + monthName(month) + ".</p>" : `<form id="measure"><p>Une valeur par mois, idéalement dans les mêmes conditions. Tu peux renseigner une seule mesure.</p><div class="fields">${["kg", "cm"].map((name, i) => `<label>${i ? "Tour de taille (cm)" : "Poids (kg)"}${decimalField(name, measures[month]?.[name] ?? "", 0.1, 500)}</label>`).join("")}</div><button class="primary">Enregistrer les mesures</button><p role="status" id="status"></p></form>`}</section>`;
   const form = /** @type {HTMLFormElement} */ (
     document.querySelector("#measure")
   );
@@ -304,7 +330,7 @@ function report() {
     form.onsubmit = (e) => {
       e.preventDefault();
       const row = { ...measures[month] };
-      for (const [k, v] of new FormData(form)) if (v !== "") row[k] = +v;
+      for (const [k, v] of decimalData(form)) if (v !== "") row[k] = +v;
       if (!Object.keys(row).length) {
         document.querySelector("#status").textContent =
           "Renseigne au moins une mesure.";
@@ -526,7 +552,9 @@ function edit() {
     keys
       .map((k) => {
         const [label, min, max, step] = numeric[k];
-        return `<label>${label}<input type="number" inputmode="${step === 1 ? "numeric" : "decimal"}" min="${min}" max="${max}" step="${step}" name="${k}" value="${d[k]}" placeholder="Facultatif"></label>`;
+        if (step !== 1)
+          return `<label>${label}${decimalField(k, d[k], min, max)}</label>`;
+        return `<label>${label}<input type="number" inputmode="numeric" min="${min}" max="${max}" step="${step}" name="${k}" value="${d[k]}" placeholder="Facultatif"></label>`;
       })
       .join("") +
     "</div>";
@@ -577,7 +605,7 @@ function edit() {
     parts.selected.value = options.includes(current) ? current : "light";
   }
   function read() {
-    const values = new FormData(form);
+    const values = decimalData(form);
     return clean(
       Object.fromEntries(
         Object.keys(defaults).map((k) => [
