@@ -626,7 +626,7 @@ const Training = (() => {
       const found = library.filter(
         (e) =>
           (!group || e.group === group) &&
-          (e.name + " " + e.group + " " + e.gear)
+          (Names.of(e.name) + " " + e.name + " " + e.group + " " + e.gear)
             .toLocaleLowerCase("fr")
             .includes(query),
       );
@@ -634,12 +634,12 @@ const Training = (() => {
       list.replaceChildren(
         ...found.map((e) =>
           UI.row(
-            e.name,
+            Names.of(e.name),
             e.gear === "Aucun" ? e.group : `${e.group} · ${e.gear}`,
             () => {
               const p = progression(e.name);
               UI.sheet({
-                title: e.name,
+                title: Names.of(e.name),
                 body: [
                   h(
                     "p",
@@ -785,7 +785,7 @@ const Training = (() => {
             h(
               "div",
               { class: "split" },
-              h("h3", {}, row.name),
+              h("h3", {}, Names.of(row.name)),
               h(
                 "div",
                 { class: "stepper" },
@@ -793,7 +793,7 @@ const Training = (() => {
                   "button",
                   {
                     type: "button",
-                    "aria-label": "Moins, " + row.name,
+                    "aria-label": "Moins, " + Names.of(row.name),
                     onclick: step(-by),
                   },
                   "−",
@@ -803,7 +803,7 @@ const Training = (() => {
                   "button",
                   {
                     type: "button",
-                    "aria-label": "Plus, " + row.name,
+                    "aria-label": "Plus, " + Names.of(row.name),
                     onclick: step(by),
                   },
                   "+",
@@ -815,13 +815,13 @@ const Training = (() => {
               h(
                 "select",
                 {
-                  "aria-label": "Résistance, " + row.name,
+                  "aria-label": "Résistance, " + Names.of(row.name),
                   onchange: (e) => (row.resistance = e.target.value),
                 },
                 stock.map((x) => h("option", {}, x)),
               ),
             UI.segmented(
-              "Ressenti, " + row.name,
+              "Ressenti, " + Names.of(row.name),
               feelings.map((f) => [f, f]),
               row.feeling,
               (v) => (row.feeling = v),
@@ -850,7 +850,7 @@ const Training = (() => {
                 UI.toast(
                   records.length
                     ? "Nouveau record : " +
-                        records.map((r) => r.name).join(", ")
+                        records.map((r) => Names.of(r.name)).join(", ")
                     : "Détail enregistré.",
                 ),
               200,

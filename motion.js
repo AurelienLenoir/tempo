@@ -1065,7 +1065,7 @@ class TempoDemo extends HTMLElement {
       width: 960,
       height: 522,
       role: "img",
-      "aria-label": "Démonstration : " + name,
+      "aria-label": "Démonstration : " + Names.of(name),
     });
     this.append(canvas);
     const ctx = canvas.getContext("2d");

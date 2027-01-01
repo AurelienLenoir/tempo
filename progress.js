@@ -793,7 +793,7 @@ const Progress = (() => {
     );
     const moves = stats.records.map((r) =>
       removable(
-        `${r.name} · ${r.best} ${r.unit === "seconds" ? "s" : "rép."}`,
+        `${Names.of(r.name)} · ${r.best} ${r.unit === "seconds" ? "s" : "rép."}`,
         `Total sur une séance · ${r.resistance} · ${UI.shortDay(r.date.slice(0, 10))}`,
       ),
     );

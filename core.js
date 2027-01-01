@@ -330,7 +330,7 @@ const Core = (() => {
     if (!a && wheel)
       list[2] = [
         "Roue à genoux",
-        "À genoux sur un tapis, roue sous les épaules, serre les fessiers. Avance très peu, puis reviens sans creuser le dos. Si tu perds le contrôle, remplace par un enroulement inversé au sol. Arrête en cas de douleur.",
+        "À genoux sur un tapis, roue sous les épaules, serre les fessiers. Avance très peu, puis reviens sans creuser le dos. Si tu perds le contrôle, remplace par un reverse crunch. Arrête en cas de douleur.",
         4,
       ];
     if (!a && c.band)
