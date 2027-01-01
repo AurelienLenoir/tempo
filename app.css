@@ -703,9 +703,22 @@ input.inline {
   opacity: 0.12;
 }
 .chart circle {
-  fill: var(--accent);
-  stroke: var(--card);
-  stroke-width: 2.5;
+  fill: var(--other);
+}
+.key-line {
+  width: 16px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.key-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--other);
+}
+.pace b {
+  font-weight: 650;
 }
 .chart figcaption {
   display: flex;
