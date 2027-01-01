@@ -473,7 +473,7 @@ const Planning = (() => {
     const minutes = input("number", entry?.minutes || 30);
     minutes.min = "0";
     minutes.max = "10080";
-    minutes.step = "1";
+    minutes.step = "any";
     field("Durée (minutes)", minutes, form);
     const intensity = input("number", entry?.intensity || 3);
     intensity.min = "1";
@@ -732,6 +732,39 @@ const Planning = (() => {
   }
   /** @param {string} raw @param {string} name @returns {Array<Partial<Entry>>} */
   function parseFile(raw, name) {
+    if (/\.json$/i.test(name)) {
+      const payload = JSON.parse(raw);
+      if (
+        payload?.garminTempo !== 1 ||
+        !Array.isArray(payload.activities) ||
+        payload.activities.length > 3000
+      )
+        throw Error(
+          "Choisis l’export Garmin du Mac. Pour restaurer Tempo, utilise Suivi.",
+        );
+      return payload.activities.map((a) => {
+        if (
+          !a ||
+          typeof a.id !== "string" ||
+          !/^garmin_[0-9]{1,30}$/.test(a.id) ||
+          !validDate(a.date) ||
+          !["bike", "run", "strength", "other"].includes(a.sport) ||
+          !number(a.minutes, 0, 10080) ||
+          !number(a.distanceKm, 0, 5000)
+        )
+          throw Error("Activité Garmin invalide. Vérifie le fichier.");
+        return {
+          id: a.id,
+          date: a.date,
+          title: sports[a.sport] + " Garmin",
+          sport: a.sport,
+          minutes: a.minutes,
+          distanceKm: a.distanceKm,
+          intensity: 3,
+          source: "Garmin",
+        };
+      });
+    }
     if (/\.csv$/i.test(name)) {
       const rows = csvRows(raw.replace(/^\uFEFF/, ""));
       if (rows.length < 2) throw Error("CSV vide.");
@@ -744,6 +777,11 @@ const Planning = (() => {
         }
         return "";
       };
+      const garmin =
+        headers.includes("time") ||
+        headers.includes("temps") ||
+        headers.includes("titre") ||
+        headers.includes("favorite");
       return rows.slice(1).map((r) => {
         const d = get(r, [
           "activity date",
@@ -762,6 +800,36 @@ const Planning = (() => {
           "type d’activité",
           "sport",
         ]).toLowerCase();
+        if (garmin) {
+          const duration = get(r, ["time", "temps", "durée", "duree"]).trim();
+          const parts = duration.replace(",", ".").split(":").map(Number);
+          if (
+            !validDate(day) ||
+            !duration ||
+            parts.some((n) => !Number.isFinite(n)) ||
+            parts.length < 2 ||
+            parts.length > 3
+          )
+            throw Error("Vérifie la date et la durée du CSV Garmin.");
+          const sport = /cycl|bik|ride|vélo|velo/.test(kind)
+            ? "bike"
+            : /course|run/.test(kind)
+              ? "run"
+              : /musculation|strength/.test(kind)
+                ? "strength"
+                : "other";
+          const distance = get(r, ["distance"])
+            .replace(/[\s\u00a0]/g, "")
+            .replace(",", ".");
+          return {
+            date: day,
+            title: sports[sport] + " Garmin",
+            sport,
+            minutes: Math.round(parts.reduce((v, n) => 60 * v + n, 0) / 60),
+            distanceKm: distance === "--" ? 0 : Number(distance),
+            source: "Garmin CSV",
+          };
+        }
         return {
           date: day,
           title:
@@ -874,7 +942,10 @@ const Planning = (() => {
     if (!Array.isArray(array) || array.length > 3000)
       throw Error("Liste d’activités invalide.");
     const staged = array.map((a) => ({
-      id: uid(),
+      id:
+        a.source === "Garmin" && /^garmin_[0-9]{1,30}$/.test(a.id || "")
+          ? String(a.id)
+          : uid(),
       date: a.date || "",
       title: a.title || "Activité importée",
       sport: a.sport || "other",
@@ -887,13 +958,15 @@ const Planning = (() => {
     }));
     validate({ ...state, events: staged });
     const fingerprint = (e) =>
-      [
-        e.date,
-        e.sport,
-        e.minutes,
-        Math.round(e.distanceKm * 100),
-        e.title,
-      ].join("|");
+      e.id.startsWith("garmin_")
+        ? e.id
+        : [
+            e.date,
+            e.sport,
+            e.minutes,
+            Math.round(e.distanceKm * 100),
+            e.title,
+          ].join("|");
     const seen = new Set(state.events.map(fingerprint));
     let added = 0;
     for (const e of staged) {
@@ -920,15 +993,32 @@ const Planning = (() => {
   }
   function imports() {
     if (!body) return;
-    const card = section("Tes activités restent sur cet appareil");
+    const card = section("Garmin Connect");
+    const guide = el(
+      "p",
+      "Sur Mac, lance le connecteur personnel. Transfère son JSON par AirDrop ou Fichiers et sélectionne-le ici. Tu peux aussi importer le CSV des activités Garmin en kilomètres.",
+    );
+    const link = el("a", "Guide et connecteur Mac ↗");
+    link.href = "https://github.com/AurelienLenoir/tempo/tree/main/garmin";
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    card.append(
+      guide,
+      link,
+      el(
+        "p",
+        "Aucune clé à saisir dans Tempo. L’effort importé vaut 3/10 par défaut. Ajuste-le dans le calendrier. Les imports JSON répétés conservent tes modifications.",
+        "pl-help",
+      ),
+    );
     card.append(
       el(
         "p",
-        "Importe une trace GPX, un fichier TCX ou l’export CSV Strava. Aucun compte connecté ni envoi de fichier. Vérifie ensuite sport, durée et effort.",
+        "Formats acceptés · JSON Garmin Tempo, CSV Garmin ou Strava, GPX et TCX. Les fichiers sont traités sur l’appareil.",
       ),
     );
     const picker = input("file", "");
-    picker.accept = ".gpx,.tcx,.csv";
+    picker.accept = ".gpx,.tcx,.csv,.json";
     field("Choisir un fichier", picker, card);
     picker.addEventListener("change", async () => {
       const file = picker.files?.[0];
@@ -1016,8 +1106,9 @@ const Planning = (() => {
       "Calendrier exporté. Réimporte le fichier après tes prochaines modifications.",
     );
   }
-  /** @param {{log?:Record<string,string>,onChange?:()=>void}} [options] */
+  /** @param {{log?:Record<string,string>,onChange?:()=>void,importer?:boolean}} [options] */
   function open(options = {}) {
+    view = options.importer ? "import" : "calendar";
     log = options.log || {};
     changed = options.onChange || (() => {});
     if (!dialog) {
