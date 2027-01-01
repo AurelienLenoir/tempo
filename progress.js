@@ -220,6 +220,35 @@ const Progress = (() => {
       value: v.reduce((a, b) => a + b, 0) / v.length,
     }));
   };
+  const time = (p) => Date.parse(p.date + "T12:00:00Z") / 864e5;
+  /** Moyenne où une mesure pèse deux fois moins chaque semaine : un jour isolé bouge peu la courbe. */
+  function trend(points) {
+    let sum = 0,
+      weight = 0;
+    return points.map((p, i) => {
+      const keep = i ? 0.5 ** ((time(p) - time(points[i - 1])) / 7) : 0;
+      sum = sum * keep + p.value;
+      weight = weight * keep + 1;
+      return { date: p.date, value: sum / weight };
+    });
+  }
+  /** Rythme par semaine : pente des mesures brutes sur 4 semaines, car la courbe lissée a du retard.
+      null sous 4 mesures ou 3 semaines d’écart. */
+  function pace(points) {
+    const today = time({ date: day() });
+    const recent = points.filter(
+      (p) => time(p) > today - 29 && time(p) <= today,
+    );
+    if (recent.length < 4 || time(recent.at(-1)) - time(recent[0]) < 20)
+      return null;
+    const mean = (f) => recent.reduce((a, p) => a + f(p), 0) / recent.length;
+    const t = mean(time),
+      v = mean((p) => p.value);
+    return (
+      (7 * mean((p) => (time(p) - t) * (p.value - v))) /
+      mean((p) => (time(p) - t) ** 2)
+    );
+  }
   const latest = (name) => series(name).at(-1)?.value;
   const signed = (x, unit) =>
     (x > 0 ? "+" : x < 0 ? "−" : "±") +
@@ -294,7 +323,9 @@ const Progress = (() => {
     const since = new Date();
     since.setDate(since.getDate() - range + 1);
     const from = `${since.getFullYear()}-${String(since.getMonth() + 1).padStart(2, "0")}-${String(since.getDate()).padStart(2, "0")}`;
-    const shown = all.filter((p) => p.date >= from && p.date <= day());
+    const visible = (p) => p.date >= from && p.date <= day();
+    const shown = all.filter(visible),
+      rate = pace(all);
     return h(
       "section",
       { class: "card pad" },
@@ -328,7 +359,28 @@ const Progress = (() => {
               ? "Ajoute ton poids pour suivre son évolution."
               : "Le tour de taille est le meilleur repère pour le ventre. Mesure-le au niveau du nombril.",
           ),
-      shown.length > 1 && chart(shown),
+      all.length > 1 &&
+        h(
+          "p",
+          { class: "pace" },
+          rate === null
+            ? h(
+                "span",
+                { class: "muted" },
+                "Ton rythme s’affichera avec 4 mesures étalées sur les 4 dernières semaines.",
+              )
+            : [
+                h(
+                  "b",
+                  {},
+                  Math.abs(rate) < 0.05
+                    ? "Stable"
+                    : `${signed(rate, metric)} par semaine`,
+                ),
+                h("span", { class: "muted" }, " depuis 4 semaines"),
+              ],
+        ),
+      shown.length > 1 && chart(shown, trend(all).filter(visible)),
       all.length > 1 &&
         shown.length < 2 &&
         h("p", { class: "muted" }, "Pas assez de mesures sur cette période."),
@@ -343,24 +395,35 @@ const Progress = (() => {
       ),
     );
   }
-  function chart(points) {
+  /** Points : les mesures. Ligne : leur tendance. */
+  function chart(points, smooth) {
     const W = 320,
       H = 130,
       values = points.map((p) => p.value);
     const lo = Math.min(...values),
       hi = Math.max(...values),
-      t = (p) => Date.parse(p.date + "T12:00");
-    const x = (p) =>
-      6 +
-      ((t(p) - t(points[0])) / (t(points.at(-1)) - t(points[0]))) * (W - 12);
-    const y = (p) =>
-      hi === lo ? H / 2 : 10 + ((hi - p.value) / (hi - lo)) * (H - 20);
-    const line = points
+      // Au moins 2 kg ou 2 cm de haut : une petite variation ne remplit pas le graphique.
+      all = [...values, ...smooth.map((p) => p.value)],
+      bottom = Math.min(...all),
+      top = Math.max(...all),
+      span = Math.max(2, top - bottom),
+      ceiling = (top + bottom + span) / 2;
+    const first = time(points[0]),
+      end = points.at(-1);
+    const x = (p) => 6 + ((time(p) - first) / (time(end) - first)) * (W - 12);
+    const y = (p) => 10 + ((ceiling - p.value) / span) * (H - 20);
+    const line = smooth
       .map((p) => `${x(p).toFixed(1)},${y(p).toFixed(1)}`)
       .join(" ");
-    const end = points.at(-1),
-      box = h("figure", { class: "chart" });
-    box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="De ${UI.number(values[0])} à ${UI.number(end.value)} ${metric}"><polygon points="6,${H} ${line} ${W - 6},${H}"/><polyline points="${line}"/><circle cx="${x(end)}" cy="${y(end)}" r="5"/></svg>`;
+    const radius = points.length > 60 ? 1.6 : 2.6;
+    const dots = points
+      .map(
+        (p) =>
+          `<circle cx="${x(p).toFixed(1)}" cy="${y(p).toFixed(1)}" r="${radius}"/>`,
+      )
+      .join("");
+    const box = h("figure", { class: "chart" });
+    box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Tendance : de ${UI.number(smooth[0].value)} à ${UI.number(smooth.at(-1).value)} ${metric}"><polygon points="6,${H} ${line} ${W - 6},${H}"/>${dots}<polyline points="${line}"/></svg>`;
     box.append(
       h(
         "figcaption",
@@ -368,6 +431,12 @@ const Progress = (() => {
         h("span", {}, UI.shortDay(points[0].date)),
         h("span", {}, `${UI.number(lo)} à ${UI.number(hi)} ${metric}`),
         h("span", {}, UI.shortDay(end.date)),
+      ),
+      h(
+        "div",
+        { class: "legend" },
+        h("span", {}, h("i", { class: "key-line" }), "Tendance"),
+        h("span", {}, h("i", { class: "key-dot" }), "Mesures"),
       ),
     );
     return box;

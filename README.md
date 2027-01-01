@@ -13,6 +13,8 @@ Deux séances de renforcement par semaine. Application web statique en français
 
 Chaque exercice a des paliers de plus en plus durs. Note-le **Facile**, **Adapté** ou **Difficile** pendant le repos : après deux séances faciles, hors semaines allégées, Tempo propose le palier suivant. Rien ne change sans ton accord.
 
+Dans Progrès, les points sont tes mesures et la ligne leur tendance, qui réagit peu à un jour isolé. Le rythme par semaine s’affiche à partir de 4 mesures étalées sur les 4 dernières semaines.
+
 Quitter une séance la garde en pause sur cet appareil. La voix et le maintien de l’écran allumé dépendent du navigateur.
 
 ## Données
