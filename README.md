@@ -28,6 +28,7 @@ Avant de changer d’appareil ou de désinstaller, utilise **Profil → Sauvegar
 Aucune compilation de l’interface. Depuis la racine, lancer `python3 -m http.server 8080 --bind 127.0.0.1` et ouvrir http://127.0.0.1:8080/. Les modules sont des scripts classiques, chargés dans l’ordre d’index.html :
 
 - `ui.js` : création de nœuds, feuilles, champs. Toute navigation secondaire passe par `UI.sheet`.
+- `names.js` : noms affichés des exercices. Pour renommer un exercice, change-le ici : les noms internes portent l’historique.
 - `core.js` : données, règles du programme, sauvegarde. Aucun affichage.
 - `tiers.js` : paliers de chaque exercice, et la règle qui les propose après deux séances faciles.
 - `motion.js` : démonstrations animées. Un squelette 3D aux os de longueur fixe, une posture et un angle de vue par exercice. Tout exercice ajouté à la bibliothèque doit y avoir la sienne.

@@ -322,7 +322,7 @@ const App = (() => {
               h(
                 "span",
                 { class: "row-text" },
-                h("b", {}, m.name),
+                h("b", {}, Names.of(m.name)),
                 h("small", {}, m.dose),
               ),
               UI.icon("down"),
@@ -427,7 +427,7 @@ const App = (() => {
           { class: "card rows" },
           Training.alternatives(plan.moves[i].name, options.bodyweight).map(
             (e) =>
-              UI.row(e.name, e.group, () => {
+              UI.row(Names.of(e.name), e.group, () => {
                 const { group: _, ...move } = e;
                 moves = moves.map((m, j) => (j === i ? move : m));
                 picker.close();
@@ -606,7 +606,7 @@ const App = (() => {
           h(
             "div",
             { class: "rate" },
-            h("p", {}, h("b", {}, unrated), ", c’était comment ?"),
+            h("p", {}, h("b", {}, Names.of(unrated)), ", c’était comment ?"),
             Session.rate(completed, unrated),
           ),
         UI.field("Date", date),

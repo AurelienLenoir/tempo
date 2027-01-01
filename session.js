@@ -146,7 +146,7 @@ const Session = (() => {
   /** Note d’un exercice, gardée avec la séance en cours. */
   const rate = (d, name, onchange) =>
     UI.segmented(
-      name + ", c’était comment ?",
+      Names.of(name) + ", c’était comment ?",
       ["Facile", "Adapté", "Difficile"].map((x) => [x, x]),
       d.ratings?.[name],
       (v) => {
@@ -331,13 +331,13 @@ const Session = (() => {
         h(
           "div",
           { class: "cue" },
-          h("h2", {}, s.kind === "rest" ? "Repos" : s.name),
+          h("h2", {}, s.kind === "rest" ? "Repos" : Names.of(s.name)),
           s.kind === "rest"
             ? h(
                 "p",
                 {},
                 "Ensuite : ",
-                h("b", {}, s.next.name),
+                h("b", {}, Names.of(s.next.name)),
                 ", " + s.next.dose,
               )
             : h(
@@ -352,7 +352,12 @@ const Session = (() => {
           ? h(
               "div",
               { class: "rate" },
-              h("p", {}, h("b", {}, rated.name), ", c’était comment ?"),
+              h(
+                "p",
+                {},
+                h("b", {}, Names.of(rated.name)),
+                ", c’était comment ?",
+              ),
               rate(current, rated.name, persist),
             )
           : h(
@@ -361,7 +366,7 @@ const Session = (() => {
               s.kind === "rest"
                 ? ""
                 : after
-                  ? "Ensuite : " + after.name
+                  ? "Ensuite : " + Names.of(after.name)
                   : "Dernier exercice",
             ),
         h(
@@ -393,8 +398,8 @@ const Session = (() => {
       bar.style.transform = `scaleX(${s.seconds ? seconds / s.seconds : 0})`;
       say(
         s.kind === "rest"
-          ? "Repos. Ensuite, " + s.next.name
-          : s.name + ". " + (s.dose || ""),
+          ? "Repos. Ensuite, " + Names.of(s.next.name)
+          : Names.of(s.name) + ". " + (s.dose || ""),
       );
       if (s.seconds)
         ticker = setInterval(() => {

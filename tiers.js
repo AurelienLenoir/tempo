@@ -260,8 +260,10 @@ const Tiers = (() => {
     if (!found || found.i !== current(found.id)) return null;
     const { id, i } = found,
       s = streak(id);
-    const title = (n) =>
-      FAMILIES[id].steps[n]?.[0].replace(" côté @", " sur le côté");
+    const title = (n) => {
+      const step = FAMILIES[id].steps[n]?.[0];
+      return step && Names.of(step.replace(" @", ""));
+    };
     return {
       id,
       rank: i + 1,
