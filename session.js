@@ -166,9 +166,7 @@ const Session = (() => {
       find("h2").textContent = m.name;
       find("p").textContent = m.tip;
       if (m.round) {
-        const demo = document.createElement("tempo-demo");
-        demo.setAttribute("move", m.name);
-        find(".visual").append(demo);
+        find(".visual").innerHTML = illustration(m.name);
       }
       if (m.seconds && m.dose && !m.dose.endsWith(" s"))
         find(".target").textContent = m.dose + " · durée indicative";

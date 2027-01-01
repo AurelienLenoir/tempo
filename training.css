@@ -1,0 +1,422 @@
+.training-dialog {
+  --tr-ink: #222c26;
+  --tr-soft: #f1f3eb;
+  --tr-accent: #d84d25;
+  width: min(94vw, 700px);
+  max-height: 90dvh;
+  padding: 24px;
+  color: var(--tr-ink);
+  background: #fafbf6;
+  border: 1px solid #fff;
+  border-radius: 26px;
+  box-shadow: 0 24px 90px #14271c44;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.training-dialog::backdrop {
+  background: #152017b8;
+  backdrop-filter: blur(4px);
+}
+.training-dialog * {
+  box-sizing: border-box;
+}
+.training-dialog h2 {
+  margin: 8px 0;
+  font-size: 30px;
+  letter-spacing: -0.05em;
+}
+.training-dialog h3 {
+  margin: 16px 0 10px;
+}
+.training-dialog p {
+  color: #515c52;
+  line-height: 1.55;
+}
+.tr-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+.tr-heading small {
+  font-size: 10px;
+  letter-spacing: 0.13em;
+  color: #9c4527;
+}
+.training-dialog button,
+.training-dialog select,
+.training-dialog input {
+  font: inherit;
+  border: 1px solid #dde2d8;
+  min-height: 44px;
+  border-radius: 12px;
+  padding: 11px 12px;
+  color: inherit;
+  background: #edf0e7;
+  max-width: 100%;
+}
+.training-dialog button {
+  cursor: pointer;
+  font-weight: 650;
+}
+.training-dialog button:focus-visible,
+.training-dialog input:focus-visible,
+.training-dialog select:focus-visible,
+.training-dialog summary:focus-visible {
+  outline: 3px solid #c75a2d;
+  outline-offset: 3px;
+}
+.training-dialog button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.training-dialog .tr-primary,
+.training-dialog .tr-selected {
+  background: #26372c;
+  color: white;
+  border-color: #26372c;
+}
+.training-dialog .tr-primary {
+  margin-top: 16px;
+  width: 100%;
+}
+.training-dialog .tr-close {
+  padding: 0;
+  min-width: 44px;
+  font-size: 26px;
+  background: white;
+  flex-shrink: 0;
+}
+.tr-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 12px 0;
+}
+.training-dialog label {
+  display: block;
+  font-size: 13px;
+  font-weight: 650;
+}
+.training-dialog label > input:not([type="checkbox"]),
+.training-dialog label > select {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  min-width: 0;
+  background: #fff;
+}
+.tr-search {
+  margin-top: 18px;
+}
+.training-dialog fieldset {
+  margin: 20px 0;
+  padding: 16px;
+  background: white;
+  border: 1px solid #e1e6dc;
+  border-radius: 16px;
+  min-width: 0;
+}
+.training-dialog legend {
+  font-weight: 750;
+  padding: 0 5px;
+  line-height: 1.4;
+}
+.tr-tabs {
+  display: flex;
+  gap: 8px;
+  background: #edf0e7;
+  padding: 5px;
+  border-radius: 15px;
+  margin-top: 18px;
+}
+.tr-tabs button {
+  flex: 1;
+  background: transparent;
+}
+.tr-exercise {
+  padding: 15px;
+  margin: 9px 0;
+  border: 1px solid #dfe5da;
+  border-radius: 16px;
+  background: #fff;
+}
+.tr-exercise summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  list-style: none;
+  padding: 0;
+  min-height: 44px;
+}
+.tr-exercise summary:after {
+  content: "+";
+  font-size: 22px;
+  color: #8e4428;
+}
+.tr-exercise[open] summary:after {
+  content: "−";
+}
+.tr-exercise summary > span:first-child {
+  flex: 1;
+}
+.tr-exercise small,
+.tr-plan small,
+.tr-stock small,
+.tr-alternatives small {
+  display: block;
+  margin-top: 4px;
+  font: 11px/1.5 system-ui;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  color: #66715f;
+}
+.tr-level {
+  font-size: 10px;
+  padding: 5px 7px;
+  background: #edf2e8;
+  border-radius: 7px;
+  white-space: nowrap;
+}
+.tr-demo {
+  background: #f1f4ec;
+  padding: 16px;
+  border-radius: 14px;
+  margin-top: 16px;
+}
+.tr-demo > small {
+  font-size: 10px;
+  color: #68765c;
+}
+.tr-demo ol {
+  padding-left: 22px;
+  margin: 10px 0;
+}
+.tr-demo li {
+  padding: 6px 0 6px 6px;
+  line-height: 1.5;
+  font-size: 14px;
+}
+.tr-demo li::marker {
+  font-weight: 800;
+  color: #b24b2b;
+}
+.tr-demo p {
+  font-size: 12px;
+}
+.training-dialog .tr-progress {
+  padding: 12px;
+  background: #f1f4eb;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.tr-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.training-dialog .tr-checks label,
+.training-dialog .tr-check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px;
+  border-radius: 10px;
+  background: #f0f3eb;
+  min-height: 44px;
+  line-height: 1.5;
+}
+.training-dialog input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
+  margin: 0;
+  accent-color: #324d36;
+  flex-shrink: 0;
+}
+.training-dialog .tr-check {
+  margin-top: 20px;
+  background: #fff1e5;
+}
+.training-dialog .tr-note {
+  font-size: 12px;
+  line-height: 1.5;
+}
+.tr-plan {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid #dfe5d9;
+}
+.tr-plan button {
+  font-size: 12px;
+  flex-shrink: 0;
+}
+.training-dialog .tr-estimate {
+  padding: 16px;
+  background: #e4eedb;
+  border-radius: 14px;
+  margin-top: 20px;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.6;
+}
+.training-dialog .tr-status {
+  font-size: 13px;
+  white-space: pre-line;
+}
+.tr-status:empty {
+  display: none;
+}
+.tr-alternatives {
+  display: grid;
+  gap: 8px;
+  margin-top: 18px;
+}
+.tr-alternatives button {
+  text-align: left;
+  background: #fff;
+}
+.tr-stock > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid #dfe5da;
+}
+.tr-stock > div > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tr-stock button {
+  font-size: 12px;
+  padding: 8px;
+}
+.tr-dot {
+  width: 14px;
+  height: 14px;
+  border: 2px solid #0002;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.tr-green {
+  background: #679264;
+}
+.tr-orange {
+  background: #ed7544;
+}
+.tr-blue {
+  background: #5487b8;
+}
+.tr-gray {
+  background: #858c84;
+}
+.tr-red {
+  background: #b95050;
+}
+.tr-purple {
+  background: #9b70ba;
+}
+.training-dialog .tr-record {
+  font-size: 12px;
+  color: #69755e;
+}
+.tr-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.tr-actions .tr-primary {
+  flex: 1;
+  margin: 0;
+}
+.tr-success {
+  padding: 12px 0;
+}
+.tr-success > span {
+  display: grid;
+  place-items: center;
+  background: #dcecd0;
+  width: 58px;
+  height: 58px;
+  font-size: 30px;
+  border-radius: 50%;
+  margin-bottom: 20px;
+}
+.tr-success p {
+  padding: 10px 0;
+  border-bottom: 1px solid #e0e5d8;
+}
+.training-dialog [hidden] {
+  display: none !important;
+}
+.tr-lead {
+  font-size: 18px;
+}
+.training-dialog .tr-review {
+  padding: 14px;
+}
+.training-dialog tempo-demo {
+  margin: 14px 0;
+}
+.training-dialog tempo-demo canvas {
+  max-height: 220px;
+}
+@media (max-width: 440px) {
+  .training-dialog {
+    padding: 18px;
+    border-radius: 22px;
+    width: 96vw;
+    max-height: 93dvh;
+  }
+  .training-dialog h2 {
+    font-size: 26px;
+  }
+  .tr-grid {
+    gap: 10px;
+  }
+  .training-dialog label {
+    font-size: 12px;
+  }
+  .training-dialog label > select,
+  .training-dialog label > input:not([type="checkbox"]) {
+    font-size: 16px;
+    padding: 10px 8px;
+  }
+  .tr-exercise summary {
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+  .tr-level {
+    font-size: 9px;
+  }
+  .tr-plan b {
+    font-size: 14px;
+  }
+  .tr-tabs button {
+    font-size: 13px;
+    padding: 10px 6px;
+  }
+}
+.tr-plan-block {
+  padding: 5px 0 12px;
+  border-bottom: 1px solid #dfe5d9;
+}
+.tr-plan-block .tr-plan {
+  border-bottom: 0;
+}
+.tr-plan-block .tr-progress {
+  margin-top: 0;
+}
+.training-dialog .tr-adjust {
+  font-size: 12px;
+  background: #fff3dc;
+  border-color: #e4cfaa;
+  min-height: 44px;
+  width: 100%;
+}

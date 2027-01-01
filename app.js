@@ -382,6 +382,7 @@ function checkPlans(data, entries) {
       throw Error();
     if (v.wheel !== undefined && typeof v.wheel !== "boolean") throw Error();
     out[k] = {
+      workout: checkedWorkout(v.workout),
       shift,
       rating,
       wheel: v.wheel ?? false,
@@ -459,6 +460,7 @@ function equipment(a, c) {
   );
 }
 function moves(a) {
+  if (config(a).workout) return config(a).workout.moves;
   const c = config(a),
     { reps, hold, p, light } = plan(w, c);
   const list = routines[a].slice();
@@ -687,7 +689,7 @@ function render() {
      "</i></div>"
    );
  }).join("")}</div>
- <div class="row"><h2>${phases[p]}</h2><small>Bloc 0${p + 1}</small></div>
+ <button onclick="Training.openLibrary()">Bibliothèque · 40 exercices</button><div class="row"><h2>${phases[p]}</h2><small>Bloc 0${p + 1}</small></div>
  ${[0, 1].map((j) => `<article><div><small>${j ? "Vendredi · B" : "Mardi · A"}</small><h3>${title(j)}</h3><p>${log[id(j)] ? "✓ Réalisée le " + fmt(new Date(log[id(j)] + "T12:00")) : moves(j).length + " exercices · " + equipment(j, config(j))}</p></div><button onclick="preview(${j})">Détails</button></article>`).join("")}
  <p>Jours indicatifs. Garde au moins un jour complet entre A et B. Privilégie les jours de sortie facile.</p><button onclick="go(0,weekOf(new Date()))">Cette semaine</button>`;
   if (tab === 1)
@@ -711,20 +713,58 @@ function render() {
       if (el) el.textContent = "Mode hors ligne prêt";
     });
 }
+function escapeMove(value) {
+  const el = document.createElement("span");
+  el.textContent = String(value);
+  return el.innerHTML.replaceAll('"', "&quot;");
+}
+function illustration(name) {
+  return (
+    Training.demo(name) ||
+    `<tempo-demo move="${escapeMove(name)}"></tempo-demo>`
+  );
+}
+function checkedWorkout(raw) {
+  if (!raw) return null;
+  if (
+    ![1, 2, 3].includes(raw.rounds) ||
+    !Array.isArray(raw.moves) ||
+    !raw.moves.length ||
+    raw.moves.length > 40
+  )
+    throw Error();
+  const moves = raw.moves.map(({ name, dose, tip, seconds }) => {
+    if (
+      [name, dose, tip].some((x) => typeof x !== "string" || x.length > 1600) ||
+      !Number.isInteger(seconds) ||
+      seconds < 0 ||
+      seconds > 600
+    )
+      throw Error();
+    return { name, dose, tip, seconds };
+  });
+  return { rounds: raw.rounds, moves };
+}
 function preview(a) {
   if (blocked() && !log[id(a)]) return go(3);
-  modal.innerHTML = `<small>S${w + 1} · ${plan(w, config(a)).rounds} tour(s)</small><h2>${title(a)}</h2><p>2 min de marche sur place et de mobilisations douces. Repos de 30 s entre exercices, 60 s entre tours. Respire et arrête si tu ressens une douleur. Ouvre un exercice pour voir le geste.</p>${moves(
+  modal.innerHTML = `<small>S${w + 1} · ${config(a).workout?.rounds ?? plan(w, config(a)).rounds} tour(s)</small><h2>${title(a)}</h2><p>2 min de marche sur place et de mobilisations douces. Repos de 30 s entre exercices, 60 s entre tours. Respire et arrête si tu ressens une douleur. Ouvre un exercice pour voir le geste.</p>${moves(
     a,
   )
     .map(
       (m) =>
-        `<details><summary>${m.name} <span>${m.dose}</span></summary><tempo-demo move="${m.name}"></tempo-demo><p>${m.tip}</p></details>`,
+        `<details><summary>${escapeMove(m.name)} <span>${escapeMove(m.dose)}</span></summary>${illustration(m.name)}<p>${escapeMove(m.tip)}</p></details>`,
     )
     .join(
       "",
-    )}<div class="actions">${log[id(a)] ? "" : `<details class="guide" style="width:100%"><summary>Guidage et mode mains libres</summary><label><input id="voice" type="checkbox"> Annonces vocales</label><label><input id="signal" type="checkbox"> Bips de fin</label><label><input id="auto" type="checkbox"> Enchaîner les répétitions au temps</label><p>Durée indicative de 4 secondes par répétition. Garde ton rythme. En quittant l’écran, la séance se met en pause.</p></details><button class="primary" onclick="start(${a})">Démarrer</button>`}<button onclick="finish(${a})">${log[id(a)] ? "Date et ressenti" : "Déjà faite"}</button><button onclick="modal.close()">Fermer</button></div>`;
+    )}<div class="actions">${log[id(a)] ? "" : `<details class="guide" style="width:100%"><summary>Guidage et mode mains libres</summary><label><input id="voice" type="checkbox"> Annonces vocales</label><label><input id="signal" type="checkbox"> Bips de fin</label><label><input id="auto" type="checkbox"> Enchaîner les répétitions au temps</label><p>Durée indicative de 4 secondes par répétition. Garde ton rythme. En quittant l’écran, la séance se met en pause.</p></details><button class="primary" onclick="adapt(${a})">Adapter ma séance</button><button onclick="start(${a})">Démarrer</button>`}<button onclick="finish(${a})">${log[id(a)] ? "Date et ressenti" : "Déjà faite"}</button><button onclick="modal.close()">Fermer</button></div>`;
   modal.showModal();
   modal.scrollTop = 0;
+}
+function adapt(a) {
+  modal.close();
+  Training.prepare(moves(a), plan().rounds, (chosen) =>
+    Session.start(a, chosen.moves, chosen.rounds),
+  );
 }
 function start(a) {
   Session.start(a, moves(a), plan().rounds);
@@ -765,12 +805,14 @@ function finish(a, completed = null) {
     const value = String(new FormData(form).get("rating") ?? "");
     historyPlans[id(a)] = {
       ...(completed?.config || config(a)),
+      workout: completed ? checkedWorkout(completed) : config(a).workout,
       rating: value === "" ? null : +value,
     };
     log[id(a)] = modal.querySelector("input").value;
     Session.complete(a);
     save();
     modal.close();
+    if (completed) Training.review(completed.moves);
   };
 }
 function downloadLog() {
@@ -781,6 +823,7 @@ function downloadLog() {
         JSON.stringify({
           tempo2027: log,
           plans: historyPlans,
+          training: Training.exportData(),
           measures,
           profile,
         }),
@@ -802,6 +845,7 @@ async function restore(input) {
       next = checkedMeasures(file.measures);
     for (const [m, row] of Object.entries(measures))
       next[m] = { ...next[m], ...row };
+    if (file.training) Training.importData(file.training);
     localStorage.setItem(key + ".months", JSON.stringify(next));
     measures = next;
     if (restoredProfile && !profile) {
