@@ -326,14 +326,7 @@ const Session = (() => {
           { class: "stage" },
           Training.animated(shown.name)
             ? h("tempo-demo", { move: shown.name })
-            : s.kind === "warmup"
-              ? UI.slashes(["on", "on", "on"])
-              : Training.steps(shown.name).length > 0 &&
-                h(
-                  "ol",
-                  { class: "steps" },
-                  Training.steps(shown.name).map((x) => h("li", {}, x.trim())),
-                ),
+            : s.kind === "warmup" && UI.slashes(["on", "on", "on"]),
         ),
         h(
           "div",
