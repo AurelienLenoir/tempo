@@ -666,7 +666,7 @@ function render() {
     finished = !!log[id(a)];
   if (tab === 0)
     main.innerHTML = `
- <article class="intro"><div>${profile ? summary(profile) : "Personnalise tes séances selon ton niveau, tes sorties et ton matériel."}</div><button onclick="go(3)">${profile ? "Modifier" : "Créer mon profil"}</button></article>
+ ${Session.banner()}<article class="intro"><div>${profile ? summary(profile) : "Personnalise tes séances selon ton niveau, tes sorties et ton matériel."}</div><button onclick="go(3)">${profile ? "Modifier" : "Créer mon profil"}</button></article>
  <div class="row"><button aria-label="Semaine précédente" onclick="go(0,w-1)" ${w ? "" : "disabled"}>‹</button><center><small>Semaine ${w + 1} / 52</small><h2>${fmt(date(w * 7))} – ${fmt(date(w * 7 + 6))}</h2></center><button aria-label="Semaine suivante" onclick="go(0,w+1)" ${w < 51 ? "" : "disabled"}>›</button></div>
  <div class="hero"><small>${finished ? "2 sur 2" : light ? "Semaine allégée" : "Séance " + (a ? "B" : "A")}</small><h1>${finished ? "Bravo, semaine validée !" : title(a)}</h1><div>${finished ? "Place à la récupération" : rounds + " tour" + (rounds > 1 ? "s" : "") + " · " + routines[a].length + " exercices"}</div><button class="primary" onclick="${finished ? "go(2)" : blocked() ? "go(3)" : "preview(" + a + ")"}">${finished ? "Voir mon suivi" : blocked() ? "Séances en pause" : "Voir la séance"} →</button></div>
  ${!finished ? coach() : ""}
@@ -697,7 +697,7 @@ function render() {
  <section><h3>Pour des abdos plus visibles</h3><p>Ces exercices renforcent le tronc. Ils ne permettent pas de choisir où tu perds du gras. Conserve tes sorties, complète si possible par du renforcement du corps entier et veille à la récupération. Privilégie des repas équilibrés et suffisamment d’énergie pour tes sorties longues.</p><p>Chaque mois, compare ta technique, ton aisance et, si tu le souhaites, ton tour de taille dans les mêmes conditions.</p><a href="https://pubmed.ncbi.nlm.nih.gov/21804427/">Étude sur les exercices abdominaux</a></section>`;
   if (tab === 2)
     main.innerHTML = `<div class="row"><h2>Mon suivi</h2><button class="primary" onclick="go(4)">Bilan mensuel</button></div><section><h2>${n} / 104 séances</h2><progress max="104" value="${n}"></progress><p>${n ? "Historique par date de réalisation" : "Valide ta première séance pour la retrouver ici."}</p></section>
- <section><h3>Mes données</h3><p>L’export contient tes mesures mensuelles, tes ressentis, les dates et les réglages des séances réalisées. Ton profil reste ici. Les visiteurs ont leur propre historique. Sur un appareil partagé, toute personne utilisant le même navigateur peut voir tes données. Le JSON est un fichier lisible sans mot de passe. Ne le dépose pas sur GitHub. Exporte régulièrement une copie privée, notamment avant de changer de téléphone ou de vider les données du site. L’import ajoute les séances manquantes et garde les dates déjà présentes.</p><div class="actions"><button class="primary" onclick="downloadLog()">Exporter JSON</button><label class="btn">Importer JSON<input hidden type="file" accept=".json,application/json" onchange="restore(this)"></label></div><small id="offline"></small></section>
+ <section><h3>Mes données</h3><p>L’export contient tes mesures mensuelles, tes ressentis, les dates et les réglages des séances réalisées. Le profil est inclus dans la sauvegarde. Un profil déjà présent est conservé à l’import. Les visiteurs ont leur propre historique. Sur un appareil partagé, toute personne utilisant le même navigateur peut voir tes données. Le JSON est un fichier lisible sans mot de passe. Ne le dépose pas sur GitHub. Exporte régulièrement une copie privée, notamment avant de changer de téléphone ou de vider les données du site. L’import ajoute les séances manquantes et garde les dates déjà présentes.</p><div class="actions"><button class="primary" onclick="downloadLog()">Exporter JSON</button><label class="btn">Importer JSON<input hidden type="file" accept=".json,application/json" onchange="restore(this)"></label></div><small id="offline"></small></section>
  ${Object.entries(log)
    .sort((a, b) => b[1].localeCompare(a[1]))
    .map(([k, v]) => {
@@ -722,63 +722,14 @@ function preview(a) {
     )
     .join(
       "",
-    )}<div class="actions">${log[id(a)] ? "" : `<button class="primary" onclick="start(${a})">Démarrer</button>`}<button onclick="finish(${a})">${log[id(a)] ? "Date et ressenti" : "Déjà faite"}</button><button onclick="modal.close()">Fermer</button></div>`;
+    )}<div class="actions">${log[id(a)] ? "" : `<details class="guide" style="width:100%"><summary>Guidage et mode mains libres</summary><label><input id="voice" type="checkbox"> Annonces vocales</label><label><input id="signal" type="checkbox"> Bips de fin</label><label><input id="auto" type="checkbox"> Enchaîner les répétitions au temps</label><p>Durée indicative de 4 secondes par répétition. Garde ton rythme. En quittant l’écran, la séance se met en pause.</p></details><button class="primary" onclick="start(${a})">Démarrer</button>`}<button onclick="finish(${a})">${log[id(a)] ? "Date et ressenti" : "Déjà faite"}</button><button onclick="modal.close()">Fermer</button></div>`;
   modal.showModal();
   modal.scrollTop = 0;
 }
 function start(a) {
-  /** @type {Array<{name:string,tip:string,seconds:number,round?:number,dose?:string}>} */
-  const list = [
-    {
-      name: "Échauffement",
-      tip: "Marche sur place puis mobilise doucement les épaules et le bassin.",
-      seconds: 120,
-    },
-  ];
-  for (let i = 1; i <= plan().rounds; i++)
-    moves(a).forEach((m, j) => {
-      if (j || i > 1)
-        list.push({
-          name: "Repos",
-          seconds: j ? 30 : 60,
-          tip: "À suivre · " + m.name,
-        });
-      list.push({ ...m, round: i });
-    });
-  function step(i) {
-    clearInterval(timer);
-    if (i === list.length) return finish(a);
-    const m = list[i];
-    modal.innerHTML = `<small>${m.round ? "Tour " + m.round + " / " + plan().rounds : "Tempo"}</small><progress max="${list.length}" value="${i + 1}"></progress><h2>${m.name}</h2>${m.round ? `<tempo-demo move="${m.name}"></tempo-demo>` : ""}<p>${m.tip}</p><div class="big" style="font-size:${m.seconds ? 48 : 28}px">${m.dose || ""}</div><div class="actions"><button class="primary" id="next">${m.seconds ? "Passer" : "Fait ✓"}</button>${m.seconds ? '<button id="pause">Pause</button>' : ""}${i ? '<button id="prev">Retour</button>' : ""}<button onclick="modal.close()">Quitter</button></div>`;
-    modal.scrollTop = 0;
-    document.getElementById("next").onclick = () => step(i + 1);
-    if (i) document.getElementById("prev").onclick = () => step(i - 1);
-    if (m.seconds) {
-      let remaining = m.seconds * 1000,
-        end = Date.now() + remaining,
-        paused = false;
-      const pause = document.getElementById("pause");
-      pause.onclick = () => {
-        if (paused) end = Date.now() + remaining;
-        else remaining = end - Date.now();
-        paused = !paused;
-        pause.textContent = paused ? "Reprendre" : "Pause";
-      };
-      function tick() {
-        if (paused) return;
-        let s = Math.ceil((end - Date.now()) / 1000);
-        if (s <= 0) return step(i + 1);
-        modal.querySelector(".big").textContent =
-          Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
-      }
-      timer = setInterval(tick, 200);
-      tick();
-    }
-  }
-  step(0);
+  Session.start(a, moves(a), plan().rounds);
 }
-modal.onclose = () => clearInterval(timer);
-function finish(a) {
+function finish(a, completed = null) {
   const today = iso(new Date());
   modal.innerHTML = `<h2>${title(a)}</h2><p>Date de réalisation · semaine ${w + 1}</p><form><input aria-label="Date de réalisation" type="date" required min="2027-01-01" max="${today < "2028" ? today : "2027-12-31"}" value="${log[id(a)] || today}">
  <fieldset><legend>Ton ressenti sur cette séance&nbsp;?</legend>
@@ -813,10 +764,11 @@ function finish(a) {
     e.preventDefault();
     const value = String(new FormData(form).get("rating") ?? "");
     historyPlans[id(a)] = {
-      ...config(a),
+      ...(completed?.config || config(a)),
       rating: value === "" ? null : +value,
     };
     log[id(a)] = modal.querySelector("input").value;
+    Session.complete(a);
     save();
     modal.close();
   };
@@ -825,7 +777,14 @@ function downloadLog() {
   const link = document.createElement("a");
   link.href = URL.createObjectURL(
     new Blob(
-      [JSON.stringify({ tempo2027: log, plans: historyPlans, measures })],
+      [
+        JSON.stringify({
+          tempo2027: log,
+          plans: historyPlans,
+          measures,
+          profile,
+        }),
+      ],
       { type: "application/json" },
     ),
   );
@@ -838,12 +797,17 @@ async function restore(input) {
     let file = JSON.parse(await input.files[0].text()),
       data = file.tempo2027;
     if (!valid(data)) throw Error();
+    const restoredProfile = file.profile ? clean(file.profile) : null;
     const plans = checkPlans(file.plans, data),
       next = checkedMeasures(file.measures);
     for (const [m, row] of Object.entries(measures))
       next[m] = { ...next[m], ...row };
     localStorage.setItem(key + ".months", JSON.stringify(next));
     measures = next;
+    if (restoredProfile && !profile) {
+      localStorage.setItem(profileKey, JSON.stringify(restoredProfile));
+      profile = restoredProfile;
+    }
     historyPlans = { ...plans, ...historyPlans };
     log = { ...data, ...log };
     save();

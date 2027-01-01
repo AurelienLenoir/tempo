@@ -53,10 +53,24 @@ class TempoDemo extends HTMLElement {
         !this.closest("dialog[open]")
       )
         return;
-      if (last) time += Math.min(70, now - last);
+      if (last)
+        time +=
+          Math.min(70, now - last) * (speed.textContent === "×1" ? 1 : 0.5);
       last = now;
       draw();
       this.frameId = requestAnimationFrame(frame);
+    };
+    const speed = document.createElement("button");
+    speed.type = "button";
+    speed.textContent = "×1";
+    speed.setAttribute("aria-label", "Ralentir la démo");
+    button.before(speed);
+    speed.onclick = () => {
+      speed.textContent = speed.textContent === "×1" ? "×0,5" : "×1";
+      speed.setAttribute(
+        "aria-label",
+        speed.textContent === "×1" ? "Ralentir la démo" : "Vitesse normale",
+      );
     };
     const play = () => {
       cancelAnimationFrame(this.frameId);
