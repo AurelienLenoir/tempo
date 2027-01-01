@@ -685,12 +685,12 @@ function render() {
 }
 function preview(a) {
   if (blocked() && !log[id(a)]) return go(3);
-  modal.innerHTML = `<small>S${w + 1} · ${plan(w, config(a)).rounds} tour(s)</small><h2>${title(a)}</h2><p>2 min de marche sur place et de mobilisations douces. Repos de 30 s entre exercices, 60 s entre tours. Respire et arrête si tu ressens une douleur.</p>${moves(
+  modal.innerHTML = `<small>S${w + 1} · ${plan(w, config(a)).rounds} tour(s)</small><h2>${title(a)}</h2><p>2 min de marche sur place et de mobilisations douces. Repos de 30 s entre exercices, 60 s entre tours. Respire et arrête si tu ressens une douleur. Ouvre un exercice pour voir le geste.</p>${moves(
     a,
   )
     .map(
       (m) =>
-        `<details><summary>${m.name} <span>${m.dose}</span></summary><p>${m.tip}</p></details>`,
+        `<details><summary>${m.name} <span>${m.dose}</span></summary><tempo-demo move="${m.name}"></tempo-demo><p>${m.tip}</p></details>`,
     )
     .join(
       "",
@@ -721,7 +721,8 @@ function start(a) {
     clearInterval(timer);
     if (i === list.length) return finish(a);
     const m = list[i];
-    modal.innerHTML = `<small>${m.round ? "Tour " + m.round + " / " + plan().rounds : "Tempo"}</small><progress max="${list.length}" value="${i + 1}"></progress><h2>${m.name}</h2><p>${m.tip}</p><div class="big" style="font-size:${m.seconds ? 48 : 28}px">${m.dose || ""}</div><div class="actions"><button class="primary" id="next">${m.seconds ? "Passer" : "Fait ✓"}</button>${m.seconds ? '<button id="pause">Pause</button>' : ""}${i ? '<button id="prev">Retour</button>' : ""}<button onclick="modal.close()">Quitter</button></div>`;
+    modal.innerHTML = `<small>${m.round ? "Tour " + m.round + " / " + plan().rounds : "Tempo"}</small><progress max="${list.length}" value="${i + 1}"></progress><h2>${m.name}</h2>${m.round ? `<tempo-demo move="${m.name}"></tempo-demo>` : ""}<p>${m.tip}</p><div class="big" style="font-size:${m.seconds ? 48 : 28}px">${m.dose || ""}</div><div class="actions"><button class="primary" id="next">${m.seconds ? "Passer" : "Fait ✓"}</button>${m.seconds ? '<button id="pause">Pause</button>' : ""}${i ? '<button id="prev">Retour</button>' : ""}<button onclick="modal.close()">Quitter</button></div>`;
+    modal.scrollTop = 0;
     document.getElementById("next").onclick = () => step(i + 1);
     if (i) document.getElementById("prev").onclick = () => step(i - 1);
     if (m.seconds) {

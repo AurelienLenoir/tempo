@@ -1,7 +1,7 @@
 const worker = /** @type {ServiceWorkerGlobalScope} */ (
   /** @type {unknown} */ (self)
 );
-const key = "tempo27-v4";
+const key = "tempo27-v5";
 worker.oninstall = (e) =>
   e.waitUntil(
     caches
@@ -11,6 +11,7 @@ worker.oninstall = (e) =>
           "./",
           "index.html",
           "app.js",
+          "motion.js",
           "ridge.svg",
           "192.png",
           "512.png",
