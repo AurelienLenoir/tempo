@@ -11,6 +11,8 @@ Deux séances de renforcement par semaine. Application web statique en français
 - **Progrès** : séances de l’année, poids, tour de taille, objectifs, records, test du mois et photos.
 - **Profil** : niveau, matériel, sons, exercices et sauvegarde.
 
+Chaque exercice a des paliers de plus en plus durs. Note-le **Facile**, **Adapté** ou **Difficile** pendant le repos : après deux séances faciles, hors semaines allégées, Tempo propose le palier suivant. Rien ne change sans ton accord.
+
 Quitter une séance la garde en pause sur cet appareil. La voix et le maintien de l’écran allumé dépendent du navigateur.
 
 ## Données
@@ -25,6 +27,7 @@ Aucune compilation de l’interface. Depuis la racine, lancer `python3 -m http.s
 
 - `ui.js` : création de nœuds, feuilles, champs. Toute navigation secondaire passe par `UI.sheet`.
 - `core.js` : données, règles du programme, sauvegarde. Aucun affichage.
+- `tiers.js` : paliers de chaque exercice, et la règle qui les propose après deux séances faciles.
 - `planning.js`, `progress.js`, `training.js`, `session.js` : un domaine chacun, données puis vues.
 - `app.js` : onglets, Aujourd’hui, Profil, mises à jour.
 

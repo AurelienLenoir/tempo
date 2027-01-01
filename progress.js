@@ -707,6 +707,21 @@ const Progress = (() => {
         );
       })
       .filter(Boolean);
+    const tiers = [
+      ...new Map(
+        Core.programMoves()
+          .map((name) => Tiers.info(name))
+          .filter(Boolean)
+          .map((t) => [t.id, t]),
+      ).values(),
+    ].map((t) =>
+      h(
+        "div",
+        { class: "row" },
+        h("span", { class: "row-text" }, h("b", {}, t.title)),
+        h("span", { class: "row-value" }, `${t.rank} sur ${t.size}`),
+      ),
+    );
     const moves = stats.records.map((r) =>
       removable(
         `${r.name} · ${r.best} ${r.unit === "seconds" ? "s" : "rép."}`,
@@ -730,6 +745,7 @@ const Progress = (() => {
             ),
           ),
         ),
+        tiers.length > 0 && UI.group("Paliers", tiers),
         best.length || moves.length
           ? UI.group("Records", best, moves)
           : h(

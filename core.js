@@ -360,28 +360,37 @@ const Core = (() => {
           "À quatre pattes, touche lentement l’épaule opposée sans pivoter le bassin. Alterne.",
         ];
     }
-    return {
-      rounds,
-      moves: list.map(([name, tip, type]) => ({
-        name,
-        tip:
-          tip +
-          (!type && p >= 2 && !light
-            ? " Marque une pause de deux secondes à chaque répétition."
-            : ""),
-        seconds: type === 1 ? hold : 0,
-        dose:
-          type === 1
-            ? hold + " s"
-            : type === 4
-              ? Math.min(5, Math.max(3, reps - 2)) + " répétitions"
-              : type === 3
-                ? Math.min(6, reps) + " répétitions"
-                : type === 2
-                  ? reps + 3 + " répétitions"
-                  : reps + " par côté",
-      })),
-    };
+    const moves = list.map(([name, tip, type]) => ({
+      name,
+      tip:
+        tip +
+        (!type && p >= 2 && !light
+          ? " Marque une pause de deux secondes à chaque répétition."
+          : ""),
+      seconds: type === 1 ? hold : 0,
+      dose:
+        type === 1
+          ? hold + " s"
+          : type === 4
+            ? Math.min(5, Math.max(3, reps - 2)) + " répétitions"
+            : type === 3
+              ? Math.min(6, reps) + " répétitions"
+              : type === 2
+                ? reps + 3 + " répétitions"
+                : reps + " par côté",
+    }));
+    // Une séance déjà faite garde les exercices de l’époque.
+    return { rounds, moves: isDone(week, a) ? moves : moves.map(Tiers.apply) };
+  }
+  /** Exercices des deux prochaines séances différentes. */
+  function programMoves() {
+    const open = Array.from({ length: 104 }, (_, n) => [n >> 1, n % 2]).filter(
+      ([w, a]) => w >= weekOf(new Date()) && !isDone(w, a),
+    );
+    return [0, 1].flatMap((a) => {
+      const next = open.find((s) => s[1] === a);
+      return next ? workout(...next).moves.map((m) => m.name) : [];
+    });
   }
   /** Motif de pause du programme, ou chaîne vide. */
   function blocked() {
@@ -422,7 +431,11 @@ const Core = (() => {
       c = config(week, a);
     state.plans[key] = {
       ...(done?.config || c),
-      workout: done ? checkWorkout(done) : c.workout || null,
+      // Sans séance guidée, on fige ce qui était prévu : les paliers changeront.
+      workout: done
+        ? checkWorkout(done)
+        : c.workout ||
+          (isDone(week, a) ? null : checkWorkout(workout(week, a))),
       rating,
     };
     state.log[key] = date;
@@ -448,6 +461,7 @@ const Core = (() => {
       tempo2027: state.log,
       plans: state.plans,
       training: Training.exportData(),
+      tiers: Tiers.exportData(),
       progress: Progress.exportData(),
       planning: Planning.exportData(),
       measures: state.measures,
@@ -464,7 +478,9 @@ const Core = (() => {
       months = checkMeasures(file.measures);
     for (const [m, row] of Object.entries(state.measures))
       months[m] = { ...months[m], ...row };
+    if (file.tiers) Tiers.validate(file.tiers);
     if (file.training) Training.importData(file.training);
+    if (file.tiers) Tiers.importData(file.tiers);
     if (file.progress) Progress.importData(file.progress);
     if (file.planning) Planning.importData(file.planning);
     if (!write(KEY + ".months", months)) return false;
@@ -520,6 +536,7 @@ const Core = (() => {
     workout,
     blocked,
     nextSession,
+    programMoves,
     profile,
     parseBands,
     bandName,

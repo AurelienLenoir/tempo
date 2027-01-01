@@ -143,6 +143,17 @@ const Session = (() => {
       });
     return list;
   }
+  /** Note d’un exercice, gardée avec la séance en cours. */
+  const rate = (d, name, onchange) =>
+    UI.segmented(
+      name + ", c’était comment ?",
+      ["Facile", "Adapté", "Difficile"].map((x) => [x, x]),
+      d.ratings?.[name],
+      (v) => {
+        d.ratings = { ...d.ratings, [name]: v };
+        onchange?.();
+      },
+    );
   async function start(week, a, workout) {
     unlockAudio();
     if (
@@ -161,6 +172,12 @@ const Session = (() => {
       rounds: workout.rounds,
       auto: Core.state.prefs.auto,
       config: Core.config(week, a),
+      ratings: {},
+      light:
+        Core.isLight(week) ||
+        Core.config(week, a).easy ||
+        !!workout.tired ||
+        workout.rounds < Core.workout(week, a).rounds,
     });
   }
   function resume() {
@@ -234,6 +251,9 @@ const Session = (() => {
         "data-pause": true,
         onclick: () => setPaused(!paused),
       };
+      // Une seule question par exercice, pendant le repos qui suit sa dernière série.
+      const rated =
+        s.kind === "rest" && steps[i - 1].round === d.rounds && steps[i - 1];
       const main =
         s.kind !== "move"
           ? UI.button(
@@ -335,15 +355,22 @@ const Session = (() => {
         ),
         clock,
         h("div", { class: "timebar" + (s.seconds ? "" : " empty") }, bar),
-        h(
-          "p",
-          { class: "upcoming" },
-          s.kind === "rest"
-            ? ""
-            : after
-              ? "Ensuite : " + after.name
-              : "Dernier exercice",
-        ),
+        rated
+          ? h(
+              "div",
+              { class: "rate" },
+              h("p", {}, h("b", {}, rated.name), ", c’était comment ?"),
+              rate(current, rated.name, persist),
+            )
+          : h(
+              "p",
+              { class: "upcoming" },
+              s.kind === "rest"
+                ? ""
+                : after
+                  ? "Ensuite : " + after.name
+                  : "Dernier exercice",
+            ),
         h(
           "footer",
           {},
@@ -409,5 +436,5 @@ const Session = (() => {
       if (!paused) run.setPaused(true);
     } else keepAwake();
   });
-  return { start, resume, saved, forget };
+  return { start, resume, rate, saved, forget };
 })();
