@@ -1,0 +1,299 @@
+/* Voix des séances : tes enregistrements, mis bout à bout, et la voix du téléphone pour le reste.
+   Les clips restent dans ce navigateur (IndexedDB), jamais dans le dépôt : le site est public. */
+const Voice = (() => {
+  const RATE = 24000,
+    MAX_SECONDS = 6;
+  /** Morceaux d’annonce. L’identifiant est la clé de stockage : ne le renomme pas. */
+  const PHRASES = {
+    "phrase:echauffement": "Échauffement",
+    "phrase:repos": "Repos",
+    "phrase:ensuite": "Prochain exercice",
+    "phrase:mi-parcours": "À mi-parcours",
+  };
+  const UNITS = {
+    "unit:repetitions": "répétitions",
+    "unit:repetitions-lentes": "répétitions lentes",
+    "unit:secondes": "secondes",
+    "unit:par-cote": "par côté",
+  };
+  const DOSE_UNITS = { s: "secondes" };
+  const phrase = (key) => ({
+    id: "phrase:" + key,
+    text: PHRASES["phrase:" + key],
+  });
+  /** Le nom interne sert de clé, comme pour l’historique : un clip survit à un changement d’affichage. */
+  const move = (name) => ({ id: "move:" + name, text: Names.of(name) });
+  /** « 8 par côté » → le nombre, puis l’unité. */
+  function dose(text) {
+    const [, count, rest] = text.match(/^(\d+)\s*(.*)$/) || [];
+    if (!count) return text ? [{ id: "", text }] : [];
+    const unit = DOSE_UNITS[rest] || rest,
+      id = Object.keys(UNITS).find((k) => UNITS[k] === unit) || "";
+    return [
+      { id: "number:" + Number(count), text: count },
+      unit && { id, text: unit },
+    ].filter(Boolean);
+  }
+
+  /* ---------- Stockage ---------- */
+  /** id → { id, rate, pcm: Int16Array } */
+  const clips = new Map();
+  let loaded = false;
+  function store(mode, work) {
+    return new Promise((resolve, reject) => {
+      const fail = () =>
+        reject(
+          Error("Enregistrement impossible. Vérifie l’espace disponible."),
+        );
+      if (!globalThis.indexedDB) return fail();
+      const r = indexedDB.open("tempo-private-voice", 1);
+      r.onupgradeneeded = () =>
+        r.result.createObjectStore("clips", { keyPath: "id" });
+      r.onerror = r.onblocked = fail;
+      r.onsuccess = () => {
+        const tx = r.result.transaction("clips", mode),
+          request = work(tx.objectStore("clips"));
+        tx.oncomplete = () => (r.result.close(), resolve(request?.result));
+        tx.onerror = tx.onabort = () => (r.result.close(), fail());
+      };
+    });
+  }
+  const ready = store("readonly", (s) => s.getAll())
+    .then((rows) => rows.forEach((c) => clips.set(c.id, c)))
+    .catch(() => {
+      /* Sans stockage, la voix du téléphone prend tout en charge. */
+    })
+    .then(() => (loaded = true));
+  async function save(list) {
+    await store("readwrite", (s) => list.forEach((c) => s.put(c)));
+    list.forEach((c) => clips.set(c.id, c));
+  }
+  async function remove(id) {
+    await store("readwrite", (s) => s.delete(id));
+    clips.delete(id);
+  }
+
+  /* ---------- Traitement d’un enregistrement ---------- */
+  /** Garde la parole : sans les silences du début et de la fin, ni le bruit du toucher. null si rien. */
+  function speech(samples, rate) {
+    const size = Math.round(rate / 100),
+      levels = [];
+    for (let i = 0; i + size <= samples.length; i += size) {
+      let sum = 0;
+      for (let j = i; j < i + size; j++) sum += samples[j] ** 2;
+      levels.push(Math.sqrt(sum / size));
+    }
+    const limit = Math.max(0.006, 0.1 * Math.max(0, ...levels));
+    /** @type {[number, number][]} */ const runs = [];
+    levels.forEach((level, i) => {
+      if (level < limit) return;
+      const last = runs.at(-1);
+      if (last && i - last[1] <= 8) last[1] = i;
+      else runs.push([i, i]);
+    });
+    // Un bruit de moins de 70 ms est un choc sur le téléphone, pas un mot.
+    const words = runs.filter(([a, b]) => b - a >= 6);
+    if (!words.length) return null;
+    const from = Math.max(0, words[0][0] - 5) * size,
+      to = Math.min(levels.length, words.at(-1)[1] + 13) * size;
+    const active = levels.filter((x) => x >= limit);
+    const loudness = Math.sqrt(
+      active.reduce((a, x) => a + x * x, 0) / active.length,
+    );
+    const cut = samples.slice(from, to);
+    const peak = cut.reduce((m, x) => Math.max(m, Math.abs(x)), 0);
+    // Même volume pour tous les clips, sans saturer.
+    const gain = Math.min(0.16 / loudness, 0.95 / peak);
+    const fade = Math.min(Math.round(rate * 0.01), cut.length >> 1);
+    return Int16Array.from(cut, (x, i) => {
+      const edge = Math.min(1, i / fade, (cut.length - 1 - i) / fade);
+      return Math.round(x * gain * edge * 32767);
+    });
+  }
+  /** Fichier ou enregistrement audio → clip prêt à jouer. */
+  async function toClip(id, blob) {
+    const bytes = await blob.arrayBuffer();
+    let source;
+    try {
+      source = await context().decodeAudioData(bytes);
+    } catch {
+      throw Error("Ce son est illisible. Réessaie.");
+    }
+    if (source.duration > MAX_SECONDS + 1)
+      throw Error(`Un seul mot à la fois, ${MAX_SECONDS} secondes au plus.`);
+    const offline = new OfflineAudioContext(
+      1,
+      Math.max(1, Math.ceil(source.duration * RATE)),
+      RATE,
+    );
+    const node = offline.createBufferSource();
+    node.buffer = source;
+    node.connect(offline.destination);
+    node.start();
+    const mono = (await offline.startRendering()).getChannelData(0);
+    const pcm = speech(mono, RATE);
+    if (!pcm) throw Error("Je n’ai rien entendu. Rapproche le téléphone.");
+    return { id, rate: RATE, pcm };
+  }
+
+  /* ---------- Lecture ---------- */
+  /** @type {AudioContext} */ let audio;
+  const context = () => (audio ??= new AudioContext());
+  /** À appeler depuis un toucher : Safari n’autorise le son qu’à ce moment. */
+  function unlock() {
+    try {
+      context()
+        .resume()
+        .catch(() => {});
+      // Sans ce premier appel muet, la voix du téléphone ne pourrait pas suivre un clip.
+      if (clips.size && window.speechSynthesis) {
+        const silent = new SpeechSynthesisUtterance(" ");
+        silent.volume = 0;
+        speechSynthesis.speak(silent);
+      }
+    } catch {
+      /* Son indisponible. */
+    }
+  }
+  /** Profil audio de Safari : « playback » s’entend même en mode silencieux, mais coupe la musique. */
+  function route(type) {
+    try {
+      if (navigator.audioSession) navigator.audioSession.type = type;
+    } catch {
+      /* Réglage refusé : le navigateur garde le sien. */
+    }
+  }
+  let turn = 0;
+  /** @type {AudioBufferSourceNode[]} */ let playing = [];
+  function stop() {
+    turn++;
+    playing.forEach((n) => n.stop());
+    playing = [];
+    window.speechSynthesis?.cancel();
+  }
+  function playClips(list) {
+    return new Promise((resolve) => {
+      const ctx = context();
+      let at = ctx.currentTime + 0.03;
+      playing = list.map(({ clip, pause }) => {
+        const buffer = ctx.createBuffer(1, clip.pcm.length, clip.rate);
+        buffer.copyToChannel(
+          Float32Array.from(clip.pcm, (x) => x / 32768),
+          0,
+        );
+        const node = ctx.createBufferSource();
+        node.buffer = buffer;
+        node.connect(ctx.destination);
+        node.start(at);
+        at += buffer.duration + (pause ? 0.25 : 0);
+        return node;
+      });
+      playing.at(-1).onended = resolve;
+    });
+  }
+  function speak(text) {
+    return new Promise((resolve) => {
+      if (!window.speechSynthesis) return resolve(undefined);
+      const message = new SpeechSynthesisUtterance(text);
+      message.lang = "fr-FR";
+      message.onend = message.onerror = resolve;
+      // Safari oublie parfois de signaler la fin.
+      setTimeout(resolve, 1500 + text.length * 120);
+      speechSynthesis.speak(message);
+    });
+  }
+  /** Dit une annonce. Chaque phrase est une liste de morceaux ; un clip manquant est lu par le téléphone. */
+  async function say(...sentences) {
+    stop();
+    const mine = turn;
+    // Attente seulement au tout premier lancement : Safari veut entendre la voix dès le toucher.
+    if (!loaded) await ready;
+    const parts = sentences.flatMap((pieces) =>
+      pieces.map((p, i) => ({
+        ...p,
+        clip: clips.get(p.id),
+        pause: i === pieces.length - 1,
+      })),
+    );
+    for (let i = 0; i < parts.length;) {
+      if (mine !== turn) return;
+      const end = parts.findIndex(
+        (p, j) => j > i && !p.clip !== !parts[i].clip,
+      );
+      const run = parts.slice(i, end < 0 ? parts.length : end);
+      await (run[0].clip
+        ? playClips(run)
+        : speak(run.map((p) => p.text + (p.pause ? "." : "")).join(" ")));
+      i += run.length;
+    }
+  }
+  /** Fait entendre un clip qui n’est pas encore gardé. */
+  const preview = (clip) => (stop(), playClips([{ clip }]));
+
+  /* ---------- Sauvegarde ---------- */
+  function exportJson() {
+    return JSON.stringify({
+      tempoVoice: 1,
+      clips: [...clips.values()].map(({ id, rate, pcm }) => {
+        const bytes = new Uint8Array(
+          pcm.buffer,
+          pcm.byteOffset,
+          pcm.byteLength,
+        );
+        let text = "";
+        for (let i = 0; i < bytes.length; i += 8192)
+          text += String.fromCharCode(...bytes.subarray(i, i + 8192));
+        return { id, rate, pcm: btoa(text) };
+      }),
+    });
+  }
+  /** Les clips déjà présents sur l’appareil sont prioritaires. Rend le nombre de clips ajoutés. */
+  async function importJson(text) {
+    const raw = JSON.parse(text);
+    if (raw?.tempoVoice !== 1 || !Array.isArray(raw.clips))
+      throw Error("Ce fichier n’est pas une sauvegarde de ta voix.");
+    const list = raw.clips.slice(0, 500).map(({ id, rate, pcm }) => {
+      if (
+        typeof id !== "string" ||
+        !/^(phrase|unit|number|move):.{1,100}$/.test(id) ||
+        rate !== RATE ||
+        typeof pcm !== "string"
+      )
+        throw Error("Un audio de la sauvegarde est invalide.");
+      const bytes = Uint8Array.from(atob(pcm), (c) => c.charCodeAt(0));
+      if (
+        !bytes.length ||
+        bytes.length % 2 ||
+        bytes.length > 2 * RATE * (MAX_SECONDS + 1)
+      )
+        throw Error("Un audio de la sauvegarde est invalide.");
+      return { id, rate, pcm: new Int16Array(bytes.buffer) };
+    });
+    await ready;
+    const added = list.filter((c) => !clips.has(c.id));
+    await save(added);
+    return added.length;
+  }
+  return {
+    PHRASES,
+    UNITS,
+    MAX_SECONDS,
+    ready,
+    phrase,
+    move,
+    dose,
+    clip: (id) => clips.get(id),
+    ids: () => [...clips.keys()],
+    save,
+    remove,
+    toClip,
+    context,
+    unlock,
+    route,
+    say,
+    preview,
+    stop,
+    exportJson,
+    importJson,
+  };
+})();

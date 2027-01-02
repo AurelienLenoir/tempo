@@ -867,6 +867,7 @@ const Training = (() => {
   }
   return {
     openLibrary,
+    names: () => library.map((e) => e.name),
     adapt,
     estimate,
     alternatives,

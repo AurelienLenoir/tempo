@@ -52,12 +52,9 @@ const Session = (() => {
       /* Stockage indisponible. */
     }
   }
-  function say(text) {
-    if (!Core.state.prefs.voice || !window.speechSynthesis) return;
-    speechSynthesis.cancel();
-    const message = new SpeechSynthesisUtterance(text);
-    message.lang = "fr-FR";
-    speechSynthesis.speak(message);
+  /** Chaque argument est une phrase, en morceaux : voir Voice. */
+  function say(...sentences) {
+    if (Core.state.prefs.voice) Voice.say(...sentences);
   }
   function beep(long = false) {
     if (!Core.state.prefs.signal || !audio) return;
@@ -70,13 +67,11 @@ const Session = (() => {
     tone.start();
     tone.stop(audio.currentTime + (long ? 0.35 : 0.12));
   }
-  /** À appeler depuis un toucher : Safari n’autorise le son qu’à ce moment. */
+  /** À appeler depuis un toucher. */
   function unlockAudio() {
     try {
-      if (window.AudioContext) {
-        audio ??= new AudioContext();
-        audio.resume().catch(() => {});
-      }
+      audio ??= Voice.context();
+      Voice.unlock();
     } catch {
       /* Son indisponible. */
     }
@@ -92,7 +87,7 @@ const Session = (() => {
   }
   function stop() {
     clearInterval(ticker);
-    window.speechSynthesis?.cancel();
+    Voice.stop();
     lock?.release().catch(() => {});
     lock = null;
     current = null;
@@ -203,7 +198,8 @@ const Session = (() => {
       lastTick = Date.now();
       player.classList.toggle("is-paused", value);
       player.querySelector("tempo-demo")?.setPaused?.(value);
-      if (value) window.speechSynthesis?.cancel();
+      if (value) Voice.stop();
+      else unlockAudio(); // Un appel ou le verrouillage a pu couper le son.
       const b = player.querySelector("[data-pause]");
       if (b) {
         b.replaceChildren(
@@ -242,7 +238,8 @@ const Session = (() => {
         () => {
           const on = !(Core.state.prefs.signal || Core.state.prefs.voice);
           Core.setPrefs({ signal: on, voice: on });
-          if (!on) window.speechSynthesis?.cancel();
+          if (on) unlockAudio();
+          else Voice.stop();
           sound.replaceChildren(UI.icon(on ? "sound" : "mute"));
           sound.setAttribute("aria-pressed", String(on));
         },
@@ -396,11 +393,13 @@ const Session = (() => {
       };
       paint();
       bar.style.transform = `scaleX(${s.seconds ? seconds / s.seconds : 0})`;
-      say(
-        s.kind === "rest"
-          ? "Repos. Ensuite, " + Names.of(s.next.name)
-          : Names.of(s.name) + ". " + (s.dose || ""),
-      );
+      if (s.kind === "warmup") say([Voice.phrase("echauffement")]);
+      else if (s.kind === "rest")
+        say(
+          [Voice.phrase("repos")],
+          [Voice.phrase("ensuite"), Voice.move(s.next.name)],
+        );
+      else say([Voice.move(s.name)], Voice.dose(s.dose));
       if (s.seconds)
         ticker = setInterval(() => {
           if (paused || !current) return;
@@ -423,7 +422,7 @@ const Session = (() => {
             s.seconds >= 20 &&
             n === Math.floor(s.seconds / 2)
           )
-            say("À mi-parcours");
+            say([Voice.phrase("mi-parcours")]);
         }, 150);
     }
     step(d.index ?? 0, d.remaining ?? null);

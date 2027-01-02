@@ -402,16 +402,17 @@ const Core = (() => {
     // Une séance déjà faite garde les exercices de l’époque.
     return { rounds, moves: isDone(week, a) ? moves : moves.map(Tiers.apply) };
   }
-  /** Exercices des deux prochaines séances différentes. */
-  function programMoves() {
+  /** Exercices des deux prochaines séances différentes, avec leur dose. */
+  function upcomingMoves() {
     const open = sessions().filter(
       (s) => s.week >= weekOf(new Date()) && !isDone(s.week, s.a),
     );
     return [0, 1].flatMap((type) => {
       const next = open.find((s) => routine(s.week, s.a) === type);
-      return next ? workout(next.week, next.a).moves.map((m) => m.name) : [];
+      return next ? workout(next.week, next.a).moves : [];
     });
   }
+  const programMoves = () => upcomingMoves().map((m) => m.name);
   /** Motif de pause du programme, ou chaîne vide. */
   function blocked() {
     if (state.profile?.pain) return "pain";
@@ -559,6 +560,7 @@ const Core = (() => {
     workout,
     blocked,
     nextSession,
+    upcomingMoves,
     programMoves,
     profile,
     parseBands,
