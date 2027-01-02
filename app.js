@@ -818,6 +818,9 @@ const App = (() => {
           Core.state.prefs.voice,
           (v) => Core.setPrefs({ voice: v }),
         ),
+        UI.row("Annonces", "Les écouter ou y mettre ta voix", () =>
+          Studio.open(refresh),
+        ),
         UI.toggle(
           "Mains libres",
           "Enchaîne aussi les répétitions, 4 s chacune",
@@ -847,7 +850,7 @@ const App = (() => {
       h(
         "p",
         { class: "muted small" },
-        "Tout reste sur ce téléphone. La sauvegarde ne contient pas les photos, à sauvegarder depuis Progrès.",
+        "Tout reste sur ce téléphone. La sauvegarde ne contient ni les photos, à sauvegarder depuis Progrès, ni tes enregistrements, à sauvegarder depuis Annonces.",
       ),
       h(
         "p",

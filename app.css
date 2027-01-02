@@ -1033,6 +1033,45 @@ tempo-demo canvas {
   font-weight: 650;
 }
 
+/* Ma voix */
+.voice-row {
+  padding: 0;
+  text-align: left;
+  align-self: stretch;
+  align-content: center;
+}
+.voice-take {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  min-height: 250px;
+  align-content: center;
+  text-align: center;
+}
+.voice-word {
+  font: 700 46px/1 var(--display);
+  text-wrap: balance;
+}
+.voice-take .slashes {
+  gap: 7px;
+}
+.voice-take .slashes i {
+  width: 11px;
+  height: 42px;
+}
+.voice-take:not(.listening) .slashes i {
+  background: var(--sunk);
+}
+.listening .slashes i {
+  animation: pulse 0.9s infinite ease-in-out;
+}
+.listening .slashes i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.listening .slashes i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
 /* Lecteur : toujours sombre, lisible depuis le sol */
 .player {
   --ink: #f3f5f6;
