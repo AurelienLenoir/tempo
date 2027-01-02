@@ -1,4 +1,4 @@
-/** Onglet Planning : calendrier sportif, programmes et imports. */
+/** Onglet Planning : calendrier sportif et imports. */
 const Planning = (() => {
   /** @typedef {'run'|'bike'|'strength'|'other'} Sport */
   /** @typedef {{id:string,date:string,title:string,sport:Sport,kind:'session'|'race'|'activity'|'recovery',minutes:number,intensity:number,distanceKm:number,done:boolean,source:string}} Entry */
@@ -6,7 +6,7 @@ const Planning = (() => {
   /** @typedef {{rhythm:Rhythm[],moves:Record<string,string>,events:Entry[],fatigue:{date:string,level:number,sleep:number,pain:boolean}}} State */
   const KEY = "tempo.2027.planning.v12",
     MAX_DAYS = 3,
-    PROGRAM = "Programme 8 semaines",
+    OLD_PROGRAM = "Programme 8 semaines",
     DAY_NAMES = [
       "lundi",
       "mardi",
@@ -794,13 +794,16 @@ const Planning = (() => {
       ),
       UI.group(
         "Outils",
-        UI.row(
-          "Programme course ou vélo",
-          running("run") || running("bike")
-            ? "Modifier les jours ou la durée"
-            : "8 semaines, les jours de ton choix",
-          () => program(redraw),
-        ),
+        leftovers().length > 0 &&
+          UI.row(
+            "Retirer l’ancien programme",
+            UI.plural(
+              leftovers().length,
+              "sortie course ou vélo prévue",
+              "sorties course ou vélo prévues",
+            ),
+            () => clearLeftovers(redraw),
+          ),
         UI.row("Synchroniser Garmin", Garmin.status(), () =>
           Garmin.open(redraw),
         ),
@@ -1122,223 +1125,28 @@ const Planning = (() => {
     });
   }
 
-  /* ---------- Programme course ou vélo ---------- */
-  const PROGRAM_WEEKS = 8,
-    PROGRAM_DAYS = 5;
-  /** @param {string} day */
-  const weekdayOf = (day) => (new Date(day + "T12:00:00").getDay() + 6) % 7;
-  const daysBetween = (a, b) =>
-    Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
-  /** Durée d’une sortie facile, selon la semaine du programme. */
-  const easyMinutes = (base, week) =>
-    base * (1 + Math.min(week, 5) * 0.04) * (week % 4 === 3 ? 0.75 : 1);
-  /** Programme en cours d’un sport, ou null. @param {Sport} sport */
-  function running(sport) {
-    const all = state.events
-      .filter((e) => e.source === PROGRAM && e.sport === sport)
-      .sort((a, b) => a.date.localeCompare(b.date));
-    const coming = all.filter(
-      (e) => e.kind === "session" && !e.done && e.date >= today(),
+  /** Sorties prévues par l’ancien programme course ou vélo, retiré en v22. */
+  const leftovers = () =>
+    state.events.filter(
+      (e) => e.source === OLD_PROGRAM && e.kind === "session" && !e.done,
     );
-    if (!coming.length) return null;
-    // Un ancien programme du même sport ne compte pas.
-    const last = all[all.length - 1].date,
-      recent = all.filter((e) => daysBetween(e.date, last) < PROGRAM_WEEKS * 7);
-    const start = recent[0].date,
-      weekOf = (e) => Math.floor(daysBetween(start, e.date) / 7);
-    const easy =
-      recent.find((e) => e.title.endsWith("endurance facile")) || recent[0];
-    return {
-      start,
-      coming,
-      kept: recent.filter((e) => !coming.includes(e)),
-      weekOf,
-      days: [...new Set(coming.map((e) => weekdayOf(e.date)))].sort(),
-      minutes: Math.max(
-        10,
-        Math.min(180, Math.round(easy.minutes / easyMinutes(1, weekOf(easy)))),
-      ),
-      mode: recent.some((e) => e.intensity === 6) ? "regular" : "easy",
-    };
+  /** @param {()=>void} done */
+  async function clearLeftovers(done) {
+    const old = new Set(leftovers());
+    if (
+      !(await UI.confirm(
+        "Retirer ces sorties ?",
+        `${UI.plural(old.size, "sortie prévue sera effacée", "sorties prévues seront effacées")} du planning. Tes abdos, tes sorties réalisées et tes sorties Garmin ne changent pas.`,
+        "Retirer",
+        true,
+      ))
+    )
+      return;
+    const before = state.events;
+    state.events = before.filter((e) => !old.has(e));
+    if (!save()) return void (state.events = before);
+    done();
   }
-  /** Sorties du programme, semaine par semaine à partir de start.
-      @param {{sport:Sport,mode:string,start:string,base:number,picked:number[]}} plan @returns {Entry[]} */
-  function outings({ sport, mode, start, base, picked }) {
-    const label = sports[sport],
-      offsets = picked
-        .map((d) => (d - weekdayOf(start) + 7) % 7)
-        .sort((a, b) => a - b),
-      count = offsets.length;
-    return Array.from({ length: PROGRAM_WEEKS }, (_, week) =>
-      offsets.map((offset, i) => {
-        const long = count > 1 && i === count - 1,
-          varied =
-            mode === "regular" &&
-            week % 4 !== 3 &&
-            !long &&
-            i === (count > 2 ? 1 : 0);
-        return {
-          id: uid(),
-          date: addDays(start, week * 7 + offset),
-          title:
-            label +
-            " · " +
-            (long
-              ? "sortie longue facile"
-              : !varied
-                ? "endurance facile"
-                : sport === "run"
-                  ? "4 × 1 min soutenue, 2 min facile"
-                  : "5 × 1 min de cadence souple"),
-          sport,
-          kind: /** @type {'session'} */ ("session"),
-          minutes: Math.round(easyMinutes(base, week) * (long ? 1.2 : 1)),
-          intensity: varied ? 6 : 3,
-          distanceKm: 0,
-          done: false,
-          source: PROGRAM,
-        };
-      }),
-    ).flat();
-  }
-  /** Nouvelles sorties à venir. Celles déjà passées ou faites comptent dans leur semaine. */
-  function rebuilt(current, plan) {
-    const all = outings({ ...plan, start: current.start });
-    return Array.from({ length: PROGRAM_WEEKS }, (_, week) => {
-      const kept = current.kept.filter((e) => current.weekOf(e) === week),
-        room = Math.max(0, plan.picked.length - kept.length);
-      const open = all.filter(
-        (e) =>
-          current.weekOf(e) === week &&
-          e.date >= today() &&
-          !kept.some((k) => k.date === e.date),
-      );
-      return open.slice(Math.max(0, open.length - room));
-    }).flat();
-  }
-  /** Crée un programme, ou modifie les sorties à venir de celui en cours. */
-  function program(done) {
-    /** @type {Sport} */
-    let sport = !running("run") && running("bike") ? "bike" : "run";
-    const body = h("div", { class: "stack" });
-    const s = UI.sheet({
-      title: "Programme de 8 semaines",
-      body: [
-        UI.segmented(
-          "Sport",
-          [
-            ["run", "Course"],
-            ["bike", "Vélo"],
-          ],
-          sport,
-          (v) => {
-            sport = v;
-            draw();
-          },
-        ),
-        body,
-      ],
-    });
-    function draw() {
-      const current = running(sport);
-      let mode = current?.mode || "easy",
-        // Par défaut : la première sortie, puis 2 et 5 jours après.
-        picked = current?.days || defaults(today()),
-        touched = false;
-      const start = UI.input("date", today(), {
-        min: "2000-01-01",
-        max: "2099-10-31",
-        required: true,
-      });
-      const duration = UI.input("number", current?.minutes ?? 25, {
-        min: 10,
-        max: 180,
-        inputmode: "numeric",
-      });
-      const choice = h("div");
-      const drawDays = () =>
-        choice.replaceChildren(
-          UI.weekdays("Jours de sortie", DAY_NAMES, picked, (v) => {
-            picked = v;
-            touched = true;
-            drawFoot();
-          }),
-        );
-      start.onchange = () => {
-        if (touched || !validDate(start.value)) return;
-        picked = defaults(start.value);
-        drawDays();
-      };
-      const drawFoot = () =>
-        s.setFoot(
-          UI.button(
-            current
-              ? "Modifier les sorties à venir"
-              : `Ajouter les ${PROGRAM_WEEKS * picked.length} sorties`,
-            apply,
-            "primary",
-          ),
-        );
-      function apply() {
-        const base = Number(duration.value);
-        if (!picked.length || picked.length > PROGRAM_DAYS)
-          return UI.toast(`Choisis de 1 à ${PROGRAM_DAYS} jours.`);
-        if (!validDate(start.value) || !(base >= 10 && base <= 180))
-          return UI.toast("Vérifie la date et la durée (10 à 180 min).");
-        const plan = { sport, mode, base, picked, start: start.value };
-        const next = current ? rebuilt(current, plan) : outings(plan),
-          kept = current
-            ? state.events.filter((e) => !current.coming.includes(e))
-            : state.events;
-        if (!next.length)
-          return UI.toast(
-            "Il ne reste plus de jour possible. Choisis-en un autre.",
-          );
-        if (kept.length + next.length > 3000)
-          return UI.toast("Limite de 3 000 activités atteinte.");
-        const before = state.events;
-        state.events = [...kept, ...next];
-        if (!save()) return void (state.events = before);
-        selected = next[0].date;
-        month = selected.slice(0, 7);
-        s.close();
-        done();
-      }
-      body.replaceChildren(
-        h(
-          "p",
-          { class: "muted" },
-          current
-            ? `Il reste ${UI.plural(current.coming.length, "sortie")}. Les sorties passées ou faites ne changent pas. Celles à venir sont recalculées, même si tu les avais modifiées.`
-            : "Une semaine allégée sur quatre. Garde une allure qui permet de parler.",
-        ),
-        h(
-          "div",
-          { class: "field" },
-          h("span", {}, "Jours de sortie"),
-          choice,
-          h("small", {}, `De 1 à ${PROGRAM_DAYS} jours par semaine.`),
-        ),
-        UI.segmented(
-          "Rythme",
-          [
-            ["easy", "Tout en facile"],
-            ["regular", "Une sortie variée"],
-          ],
-          mode,
-          (v) => (mode = v),
-        ),
-        ...(current ? [] : [UI.field("À partir du", start)]),
-        UI.field("Durée d’une sortie facile (min)", duration),
-      );
-      drawDays();
-      drawFoot();
-    }
-    draw();
-  }
-  /** @param {string} start */
-  const defaults = (start) =>
-    [0, 2, 5].map((n) => (weekdayOf(start) + n) % 7).sort();
   function importer(done) {
     const picker = UI.input("file", undefined, {
       accept: ".gpx,.tcx,.csv,.json",

@@ -7,7 +7,7 @@ De une à trois séances de renforcement par semaine, les jours que tu choisis. 
 ## Les quatre onglets
 
 - **Aujourd’hui** : la prochaine séance. **Commencer** la lance telle quelle, **Adapter** tient compte de ta forme, de ton temps et de ton matériel.
-- **Planning** : le calendrier, avec tes sorties course et vélo. Une sortie intense ou une compétition que tu saisis allège les abdos. Les sorties Garmin sont là pour information. C’est aussi ici que tu [synchronises tes sorties Garmin](garmin/README.md).
+- **Planning** : le calendrier de tes séances d’abdos. Tes sorties course et vélo s’y affichent, mais Tempo ne les programme pas. Une sortie intense ou une compétition que tu saisis allège les abdos. Les sorties Garmin sont là pour information. C’est aussi ici que tu [synchronises tes sorties Garmin](garmin/README.md).
 - **Progrès** : séances de l’année, poids, tour de taille, objectifs, records, test du mois et photos.
 - **Profil** : niveau, jours et nombre de séances, matériel, sons, exercices et sauvegarde.
 
@@ -15,7 +15,7 @@ Chaque exercice a des paliers de plus en plus durs. Note-le **Facile**, **Adapt�
 
 Dans Progrès, les points sont tes mesures et la ligne leur tendance, qui réagit peu à un jour isolé. Le rythme par semaine s’affiche à partir de 4 mesures étalées sur les 4 dernières semaines.
 
-Changer les jours d’abdos dans Profil ne touche ni les séances faites ni les semaines passées. Pour la course ou le vélo, **Planning → Programme course ou vélo** recalcule les sorties à venir d’un programme déjà ajouté.
+Changer les jours d’abdos dans Profil ne touche ni les séances faites ni les semaines passées.
 
 Quitter une séance la garde en pause sur cet appareil. La voix et le maintien de l’écran allumé dépendent du navigateur.
 
