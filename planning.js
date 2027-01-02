@@ -195,6 +195,8 @@ const Planning = (() => {
       (a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title),
     );
   }
+  /** @param {Entry} e */
+  const isGarmin = (e) => e.id.startsWith("garmin_");
   /** @param {string} day */
   function advice(day) {
     if (!validDate(day)) return { easy: false, reason: "" };
@@ -213,7 +215,9 @@ const Planning = (() => {
             "Fatigue élevée ou sommeil court : privilégie repos, mobilité ou une séance facile.",
         };
     }
-    const race = state.events.find(
+    // Les sorties Garmin sont là pour information : elles n’allègent rien.
+    const planned = state.events.filter((e) => !isGarmin(e));
+    const race = planned.find(
       (e) =>
         e.kind === "race" &&
         e.date >= addDays(day, -2) &&
@@ -224,7 +228,7 @@ const Planning = (() => {
         easy: true,
         reason: `Compétition proche (${UI.shortDay(race.date)}) : réduis le renforcement et garde de la fraîcheur.`,
       };
-    const hard = state.events.filter(
+    const hard = planned.filter(
       (e) =>
         e.date >= addDays(day, -2) &&
         e.date < day &&
@@ -551,7 +555,7 @@ const Planning = (() => {
   /** Même sortie, déjà saisie à la main ou importée d’un autre fichier. */
   function isTwin(e, a) {
     if (
-      e.id.startsWith("garmin_") ||
+      isGarmin(e) ||
       e.kind !== "activity" ||
       e.date !== a.date ||
       // Une trace GPX n’indique pas le sport.
@@ -777,6 +781,7 @@ const Planning = (() => {
               { class: "card rows" },
               list.map((e) => {
                 const row = UI.row(e.title, caption(e), () => {
+                  if (isGarmin(e)) return details(e, redraw);
                   if (!isTempo(e)) return editor(e, redraw);
                   const [week, a] = e.id.split("-").map(Number);
                   App.openSession(week, a);
@@ -810,6 +815,55 @@ const Planning = (() => {
       ),
     );
   }
+  /** Sortie Garmin : à consulter, sans rien modifier. @param {Entry} entry @param {()=>void} done */
+  function details(entry, done) {
+    const line = (label, value) =>
+      h(
+        "div",
+        { class: "row" },
+        h("span", { class: "row-text" }, h("b", {}, label)),
+        h("span", { class: "row-value" }, value),
+      );
+    const s = UI.sheet({
+      title: entry.title,
+      body: [
+        h(
+          "div",
+          { class: "card rows" },
+          line("Date", UI.day(entry.date)),
+          line("Sport", sports[entry.sport]),
+          line("Durée", Math.round(entry.minutes) + " min"),
+          entry.distanceKm > 0 &&
+            line("Distance", UI.number(entry.distanceKm) + " km"),
+        ),
+        h(
+          "p",
+          { class: "muted" },
+          "Pour information : cette sortie ne change pas tes séances d’abdos.",
+        ),
+      ],
+      footer: UI.button(
+        "Retirer du planning",
+        () => {
+          if (!removeEntry(entry)) return;
+          s.close();
+          done();
+        },
+        "danger-text",
+      ),
+    });
+  }
+  /** @param {Entry} entry */
+  function removeEntry(entry) {
+    const before = state.events;
+    state.events = before.filter((e) => e.id !== entry.id);
+    if (!save()) {
+      state.events = before;
+      return false;
+    }
+    if (isGarmin(entry)) Garmin.ignore([entry.id]);
+    return true;
+  }
   /** @param {Entry|null} entry @param {()=>void} done */
   function editor(entry, done) {
     let sport = entry?.sport || "run",
@@ -838,10 +892,7 @@ const Planning = (() => {
       placeholder: "Facultatif",
     });
     const remove = () => {
-      const before = state.events;
-      state.events = before.filter((e) => e.id !== entry?.id);
-      if (!save()) state.events = before;
-      else if (entry?.id.startsWith("garmin_")) Garmin.ignore([entry.id]);
+      removeEntry(entry);
       s.close();
       done();
     };
@@ -1324,7 +1375,7 @@ const Planning = (() => {
         h(
           "p",
           { class: "muted" },
-          "Les sorties déjà présentes sont ignorées. Elles arrivent avec un effort facile, à corriger si besoin.",
+          "Les sorties déjà présentes sont ignorées. Celles d’un CSV, GPX ou TCX arrivent avec un effort facile, à corriger si besoin.",
         ),
         h(
           "a",

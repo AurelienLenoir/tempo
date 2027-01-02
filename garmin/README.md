@@ -25,7 +25,7 @@ Il faut un [compte Cloudflare](https://dash.cloudflare.com/sign-up), un [Node.js
 
 3. Dans Tempo, colle l’adresse du relais et touche **Relier Garmin**.
 
-La première synchronisation remonte à 90 jours. Ensuite, Tempo relit les 7 derniers jours, pour les montres synchronisées en retard. Une sortie déjà importée par fichier ou saisie à la main n’est pas ajoutée une seconde fois : même jour, même sport, et distance à 5 % près (ou durée à 10 % près s’il manque une distance). Une sortie supprimée dans Tempo ne revient pas, et tes corrections sont gardées.
+La première synchronisation remonte à 90 jours. Ensuite, Tempo relit les 7 derniers jours, pour les montres synchronisées en retard. Une sortie déjà importée par fichier ou saisie à la main n’est pas ajoutée une seconde fois : même jour, même sport, et distance à 5 % près (ou durée à 10 % près s’il manque une distance). Les sorties Garmin sont affichées pour information : elles ne se modifient pas et n’allègent pas les abdos. Une sortie retirée du planning ne revient pas.
 
 **Clé expirée.** Garmin limite la durée des clés (un an maximum) et prévient par e-mail. Crée une nouvelle clé, puis relance `npx wrangler secret put GARMIN_KEY`.
 
@@ -61,7 +61,7 @@ python3 garmin_tempo.py --demo --from-date 2027-01-01 --to-date 2027-01-31 --out
 python3 -m unittest -v test_garmin_tempo.py
 ```
 
-L’export contient seulement un identifiant stable `garmin_…`, la date locale, le sport, un titre générique, la durée en minutes, la distance en kilomètres, `source: "Garmin"` et un effort de **3/10 par défaut**, à ajuster dans Tempo. Course, vélo et renforcement sont reconnus ; les autres sports restent « Autre ». Le fichier est limité à 3 000 activités pour correspondre au calendrier Tempo.
+L’export contient seulement un identifiant stable `garmin_…`, la date locale, le sport, un titre générique, la durée en minutes, la distance en kilomètres, `source: "Garmin"` et un effort fixe de **3/10**, sans effet sur les abdos. Course, vélo et renforcement sont reconnus ; les autres sports restent « Autre ». Le fichier est limité à 3 000 activités pour correspondre au calendrier Tempo.
 
 La clé et le jeton restent en mémoire pendant l’export : aucun fichier de secrets, cookie, cache de connexion ou variable d’environnement. Le script ne télécharge ni trace FIT/GPX, ni profil ou données de santé. La réponse agrégée Garmin peut inclure des coordonnées de départ ; elles sont ignorées et jamais exportées, enregistrées ou affichées. Les titres personnels de Garmin sont aussi remplacés par des titres génériques. Le JSON reste un historique sportif personnel : conserve-le selon tes préférences.
 

@@ -7,7 +7,7 @@ De une à trois séances de renforcement par semaine, les jours que tu choisis. 
 ## Les quatre onglets
 
 - **Aujourd’hui** : la prochaine séance. **Commencer** la lance telle quelle, **Adapter** tient compte de ta forme, de ton temps et de ton matériel.
-- **Planning** : le calendrier, avec tes sorties course et vélo. Une sortie intense ou une compétition allège les abdos. C’est aussi ici que tu [synchronises tes sorties Garmin](garmin/README.md).
+- **Planning** : le calendrier, avec tes sorties course et vélo. Une sortie intense ou une compétition que tu saisis allège les abdos. Les sorties Garmin sont là pour information. C’est aussi ici que tu [synchronises tes sorties Garmin](garmin/README.md).
 - **Progrès** : séances de l’année, poids, tour de taille, objectifs, records, test du mois et photos.
 - **Profil** : niveau, jours et nombre de séances, matériel, sons, exercices et sauvegarde.
 
