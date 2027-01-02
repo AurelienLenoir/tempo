@@ -344,7 +344,7 @@ def main(argv: list[str] | None = None) -> int:
         print(
             "Transfère ce JSON dans Fichiers puis importe-le dans Tempo → Planning → Importer un fichier."
         )
-        print("Effort importé : 3/10 par défaut, à ajuster dans Tempo.")
+        print("Ces sorties sont affichées pour information dans Tempo.")
         return 0
     except FileExistsError:
         print(

@@ -284,7 +284,7 @@ const Garmin = (() => {
         h(
           "p",
           { class: "muted" },
-          "Tes sorties arrivent à l’ouverture de Tempo avec un effort facile, à corriger si besoin. Une sortie que tu supprimes ne revient pas.",
+          "Tes sorties arrivent à l’ouverture de Tempo, pour information : elles ne changent pas tes séances d’abdos. Une sortie que tu retires ne revient pas.",
         ),
         h(
           "a",
