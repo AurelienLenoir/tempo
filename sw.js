@@ -21,6 +21,8 @@ const files = [
   "motion.js",
   "barlow-600.woff2",
   "barlow-700.woff2",
+  "voix.json",
+  "voix.mp3",
   "192.png",
   "512.png",
   "app.webmanifest",

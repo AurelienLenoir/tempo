@@ -1,5 +1,6 @@
-/* Voix des séances : tes enregistrements, mis bout à bout, et la voix du téléphone pour le reste.
-   Les clips restent dans ce navigateur (IndexedDB), jamais dans le dépôt : le site est public. */
+/* Voix des séances. Trois sources, dans l’ordre : les mots enregistrés sur cet appareil, la voix
+   livrée avec Tempo (voix.mp3, celle d’Aurélien), puis la voix de synthèse du téléphone.
+   Les enregistrements de l’appareil restent dans ce navigateur (IndexedDB). */
 const Voice = (() => {
   const RATE = 24000,
     MAX_SECONDS = 6;
@@ -9,6 +10,7 @@ const Voice = (() => {
     "phrase:repos": "Repos",
     "phrase:ensuite": "Prochain exercice",
     "phrase:mi-parcours": "À mi-parcours",
+    "phrase:terminee": "Séance terminée",
   };
   const UNITS = {
     "unit:repetitions": "répétitions",
@@ -58,12 +60,27 @@ const Voice = (() => {
       };
     });
   }
-  const ready = store("readonly", (s) => s.getAll())
-    .then((rows) => rows.forEach((c) => clips.set(c.id, c)))
-    .catch(() => {
-      /* Sans stockage, la voix du téléphone prend tout en charge. */
-    })
-    .then(() => (loaded = true));
+  /** Voix livrée : des MP3 mis bout à bout, et la place de chacun. id → [début, taille] */
+  let pack = { index: {}, bytes: new ArrayBuffer(0) };
+  async function loadPack() {
+    const version = "?v=" + document.documentElement.dataset.version;
+    const [index, bytes] = await Promise.all(
+      ["voix.json", "voix.mp3"].map(async (file) => {
+        const r = await fetch(file + version);
+        if (!r.ok) throw Error(file);
+        return file.endsWith("json") ? r.json() : r.arrayBuffer();
+      }),
+    );
+    pack = { index, bytes };
+  }
+  // Une source absente n’empêche rien : la suivante prend le relais.
+  const ready = Promise.allSettled([
+    store("readonly", (s) => s.getAll()).then((rows) =>
+      rows.forEach((c) => clips.set(c.id, c)),
+    ),
+    loadPack(),
+  ]).then(() => (loaded = true));
+  const inPack = (id) => Object.hasOwn(pack.index, id);
   async function save(list) {
     await store("readwrite", (s) => list.forEach((c) => s.put(c)));
     list.forEach((c) => clips.set(c.id, c));
@@ -146,7 +163,7 @@ const Voice = (() => {
         .resume()
         .catch(() => {});
       // Sans ce premier appel muet, la voix du téléphone ne pourrait pas suivre un clip.
-      if (clips.size && window.speechSynthesis) {
+      if (window.speechSynthesis) {
         const silent = new SpeechSynthesisUtterance(" ");
         silent.volume = 0;
         speechSynthesis.speak(silent);
@@ -171,16 +188,39 @@ const Voice = (() => {
     playing = [];
     window.speechSynthesis?.cancel();
   }
-  function playClips(list) {
+  /** id → son décodé de la voix livrée */
+  const decoded = new Map();
+  function fromPack(id) {
+    if (!decoded.has(id)) {
+      const [start, size] = pack.index[id];
+      decoded.set(
+        id,
+        context()
+          .decodeAudioData(pack.bytes.slice(start, start + size))
+          .catch(() => (decoded.delete(id), null)),
+      );
+    }
+    return decoded.get(id);
+  }
+  function fromClip(clip) {
+    const buffer = context().createBuffer(1, clip.pcm.length, clip.rate);
+    buffer.copyToChannel(
+      Float32Array.from(clip.pcm, (x) => x / 32768),
+      0,
+    );
+    return buffer;
+  }
+  const sound = (id) =>
+    clips.has(id)
+      ? fromClip(clips.get(id))
+      : inPack(id)
+        ? fromPack(id)
+        : undefined;
+  function playSounds(list) {
     return new Promise((resolve) => {
       const ctx = context();
       let at = ctx.currentTime + 0.03;
-      playing = list.map(({ clip, pause }) => {
-        const buffer = ctx.createBuffer(1, clip.pcm.length, clip.rate);
-        buffer.copyToChannel(
-          Float32Array.from(clip.pcm, (x) => x / 32768),
-          0,
-        );
+      playing = list.map(({ buffer, pause }) => {
         const node = ctx.createBufferSource();
         node.buffer = buffer;
         node.connect(ctx.destination);
@@ -202,7 +242,7 @@ const Voice = (() => {
       speechSynthesis.speak(message);
     });
   }
-  /** Dit une annonce. Chaque phrase est une liste de morceaux ; un clip manquant est lu par le téléphone. */
+  /** Dit une annonce. Chaque phrase est une liste de morceaux ; un mot sans enregistrement est lu par le téléphone. */
   async function say(...sentences) {
     stop();
     const mine = turn;
@@ -211,24 +251,26 @@ const Voice = (() => {
     const parts = sentences.flatMap((pieces) =>
       pieces.map((p, i) => ({
         ...p,
-        clip: clips.get(p.id),
+        buffer: sound(p.id),
         pause: i === pieces.length - 1,
       })),
     );
+    if (parts.some((p) => p.buffer instanceof Promise))
+      for (const p of parts) p.buffer = await p.buffer;
     for (let i = 0; i < parts.length;) {
       if (mine !== turn) return;
       const end = parts.findIndex(
-        (p, j) => j > i && !p.clip !== !parts[i].clip,
+        (p, j) => j > i && !p.buffer !== !parts[i].buffer,
       );
       const run = parts.slice(i, end < 0 ? parts.length : end);
-      await (run[0].clip
-        ? playClips(run)
+      await (run[0].buffer
+        ? playSounds(run)
         : speak(run.map((p) => p.text + (p.pause ? "." : "")).join(" ")));
       i += run.length;
     }
   }
   /** Fait entendre un clip qui n’est pas encore gardé. */
-  const preview = (clip) => (stop(), playClips([{ clip }]));
+  const preview = (clip) => (stop(), playSounds([{ buffer: fromClip(clip) }]));
 
   /* ---------- Sauvegarde ---------- */
   function exportJson() {
@@ -283,6 +325,7 @@ const Voice = (() => {
     move,
     dose,
     clip: (id) => clips.get(id),
+    inPack,
     ids: () => [...clips.keys()],
     save,
     remove,

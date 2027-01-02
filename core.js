@@ -109,7 +109,7 @@ const Core = (() => {
     plans: {},
     measures: {},
     profile: null,
-    prefs: { voice: false, signal: true, auto: false },
+    prefs: { voice: true, signal: true, auto: false },
     warning: "",
   };
   function validLog(o) {

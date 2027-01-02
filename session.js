@@ -218,6 +218,7 @@ const Session = (() => {
       if (i >= steps.length) {
         const finished = current;
         stop();
+        say([Voice.phrase("terminee")]);
         App.finish(finished.week, finished.a, finished);
         return;
       }

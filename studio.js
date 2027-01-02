@@ -1,4 +1,4 @@
-/* Ma voix : la liste des mots à dire, leur enregistrement un par un et leur gestion. */
+/* Annonces : la liste des mots, à écouter ou à remplacer par ses propres enregistrements. */
 const Studio = (() => {
   const numbers = (moves) =>
     moves.flatMap((m) =>
@@ -47,12 +47,8 @@ const Studio = (() => {
     Voice.PHRASES[id] ||
     Voice.UNITS[id] ||
     (id.startsWith("move:") ? Names.of(id.slice(5)) : id.slice(7));
-  const has = (id) => !!Voice.clip(id);
-  /** « 3 mots sur 20 », pour la ligne du Profil. */
-  function summary() {
-    const ids = groups(false).flatMap(([, list]) => list);
-    return `${ids.filter(has).length} sur ${ids.length}`;
-  }
+  const own = (id) => !!Voice.clip(id);
+  const has = (id) => own(id) || Voice.inPack(id);
   const attempt = async (action) => {
     try {
       await action();
@@ -255,7 +251,7 @@ const Studio = (() => {
         onclose();
       },
     });
-    if (queue.length === 1 && has(queue[0])) existing();
+    if (queue.length === 1 && own(queue[0])) existing();
     else idle();
   }
 
@@ -280,13 +276,21 @@ const Studio = (() => {
             onclick: play(() => record([id], draw)),
           },
           h("b", {}, textOf(id)),
-          h("small", {}, has(id) ? "Avec ta voix" : "Voix du téléphone"),
+          h(
+            "small",
+            {},
+            own(id)
+              ? "Ton enregistrement"
+              : has(id)
+                ? "Voix de Tempo"
+                : "Voix du téléphone",
+          ),
         ),
         has(id)
           ? UI.iconButton(
               "play",
               "Écouter " + textOf(id),
-              play(() => Voice.preview(Voice.clip(id))),
+              play(() => Voice.say([{ id, text: textOf(id) }])),
             )
           : UI.iconButton(
               "plus",
@@ -310,7 +314,7 @@ const Studio = (() => {
               h(
                 "span",
                 { class: "muted small" },
-                `${ids.length - left} sur ${ids.length}`,
+                `${left ? `${ids.length - left} sur ` : ""}${ids.length}`,
               ),
             ),
             h("div", { class: "card rows" }, ids.map(row)),
@@ -350,13 +354,13 @@ const Studio = (() => {
       );
     });
     const s = UI.sheet({
-      title: "Ma voix",
+      title: "Annonces",
       kind: "tall",
       body: [
         h(
           "p",
           { class: "muted" },
-          "Dis chaque mot une fois, Tempo les enchaîne pendant la séance. Ce qui manque est lu par la voix du téléphone. Pour l’entendre en séance, désactive le mode silencieux.",
+          "Touche un mot pour le remplacer par ta propre voix, sur ce téléphone seulement. Pour entendre les annonces en séance, désactive le mode silencieux.",
         ),
         UI.segmented(
           "Mots affichés",
@@ -377,7 +381,7 @@ const Studio = (() => {
             play(example),
           ),
           UI.row(
-            "Sauvegarder ma voix",
+            "Sauvegarder mes enregistrements",
             "À faire avant de changer de téléphone",
             () =>
               attempt(async () => {
@@ -390,14 +394,16 @@ const Studio = (() => {
                 );
               }),
           ),
-          UI.row("Restaurer ma voix", "Depuis un fichier de sauvegarde", () =>
-            restore.click(),
+          UI.row(
+            "Restaurer mes enregistrements",
+            "Depuis un fichier de sauvegarde",
+            () => restore.click(),
           ),
         ),
         h(
           "p",
           { class: "muted small" },
-          "Ta voix reste sur ce téléphone. Elle ne fait pas partie de la sauvegarde générale.",
+          "Tes enregistrements restent sur ce téléphone. Ils ne font pas partie de la sauvegarde générale.",
         ),
       ],
       onclose: () => {
@@ -410,5 +416,5 @@ const Studio = (() => {
     // Les audios peuvent encore se charger juste après l’ouverture de Tempo.
     Voice.ready.then(draw);
   }
-  return { open, summary };
+  return { open };
 })();
